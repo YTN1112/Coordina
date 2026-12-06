@@ -8,8 +8,8 @@ export const environment = {
 
   msalConfig: {
     auth: {
-      clientId: '09d56e44-fd10-487e-9317-28eb66999f9e',
-      authority: 'https://login.microsoftonline.com/4de56939-a91e-4cd1-8285-e289916648ff',
+      clientId: 'a2a8183c-461d-4764-afee-35e95ac89226',
+      authority: 'https://login.microsoftonline.com/common',
       redirectUri: origin,
       postLogoutRedirectUri: origin
     }

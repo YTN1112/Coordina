@@ -131,55 +131,141 @@ describe('Event Controller', () => {
   });
 
   describe('createEvent', () => {
+    // POST /api/events now requires the scheduling fields (docs/availability-design.md);
+    // new events always start as "proposed" without an eventtimeid.
+    const organizer = '507f1f77bcf86cd799439012';
+    const scheduling = {
+      dates: ['2026-12-11', '2026-12-10'],
+      dayStartMinutes: 540,
+      dayEndMinutes: 720,
+      slotMinutes: 30,
+      timezone: 'America/Los_Angeles',
+    };
+
+    const mockConstructorWithSave = (saveMock: jest.Mock) => {
+      (MockedEvent as jest.MockedClass<typeof Event>).mockImplementation(
+        (data: any) => ({ ...data, save: saveMock } as any)
+      );
+    };
+
     it('should create an event successfully', async () => {
-      const mockEventData = {
+      mockRequest.body = {
         name: 'Team Meeting',
         eventLink: 'https://example.com/meeting',
-        eventtimeid: 'time1',
-        status: 'proposed',
-        organizerid: 'user1',
+        organizerid: organizer,
         participantsid: ['user2'],
+        ...scheduling,
       };
-      const mockSavedEvent = {
-        _id: '1',
-        ...mockEventData,
-      };
+      const saveMock = jest.fn().mockResolvedValue(undefined);
+      mockConstructorWithSave(saveMock);
 
-      mockRequest.body = mockEventData;
-      const saveMock = jest.fn().mockResolvedValue(mockSavedEvent);
-      const eventInstance = {
-        ...mockEventData,
-        save: saveMock,
-      };
-      (MockedEvent as jest.MockedClass<typeof Event>).mockImplementation(() => eventInstance as any);
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
 
-      await eventController.createEvent(
-        mockRequest as Request,
-        mockResponse as Response
-      );
-
-      expect(MockedEvent).toHaveBeenCalledWith(mockEventData);
+      expect(MockedEvent).toHaveBeenCalledWith({
+        name: 'Team Meeting',
+        eventLink: 'https://example.com/meeting',
+        status: 'proposed',
+        organizerid: organizer,
+        participantsid: ['user2'],
+        ...scheduling,
+        dates: ['2026-12-10', '2026-12-11'], // sorted
+      });
       expect(saveMock).toHaveBeenCalledTimes(1);
       expect(mockResponse.status).toHaveBeenCalledWith(201);
-      // The controller returns the instance, not the saved result directly
       expect(mockResponse.json).toHaveBeenCalled();
     });
 
-    it('should handle validation errors when creating event', async () => {
-      const error = new Error('Event validation failed: name is required');
+    it('should take the organizer from the current user (userId) over organizerid', async () => {
+      const current = '507f1f77bcf86cd799439099';
+      mockRequest.body = { name: 'Lunch', userId: current, organizerid: organizer, ...scheduling };
+      mockRequest.query = {};
+      mockConstructorWithSave(jest.fn().mockResolvedValue(undefined));
+
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
+
+      expect(MockedEvent).toHaveBeenCalledWith(expect.objectContaining({ organizerid: current }));
+      expect(mockResponse.status).toHaveBeenCalledWith(201);
+    });
+
+    it('should default slotMinutes to 30 and ignore eventtimeid/status in the body', async () => {
+      const { slotMinutes, ...noSlot } = scheduling;
       mockRequest.body = {
-        eventLink: 'https://example.com/meeting',
-        // Missing name
+        name: 'Lunch',
+        organizerid: organizer,
+        eventtimeid: '507f1f77bcf86cd799439011',
+        status: 'scheduled',
+        ...noSlot,
       };
+      mockConstructorWithSave(jest.fn().mockResolvedValue(undefined));
+
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
+
+      const arg = (MockedEvent as unknown as jest.Mock).mock.calls[0][0];
+      expect(arg.slotMinutes).toBe(30);
+      expect(arg.status).toBe('proposed');
+      expect(arg.eventtimeid).toBeUndefined();
+    });
+
+    it('should reject a missing name with 400', async () => {
+      mockRequest.body = { eventLink: 'https://example.com/meeting', organizerid: organizer, ...scheduling };
+
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
+
+      expect(mockResponse.status).toHaveBeenCalledWith(400);
+      expect(mockResponse.json).toHaveBeenCalledWith({ message: 'name is required' });
+      expect(MockedEvent).not.toHaveBeenCalled();
+    });
+
+    it('should reject a missing or invalid organizer with 400', async () => {
+      mockRequest.body = { name: 'Lunch', ...scheduling };
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
+      expect(mockResponse.status).toHaveBeenCalledWith(400);
+      expect(mockResponse.json).toHaveBeenCalledWith({
+        message: 'A valid userId (the organizer) is required',
+      });
+
+      mockRequest.body = { name: 'Lunch', organizerid: 'user1', ...scheduling };
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
+      expect(mockResponse.status).toHaveBeenLastCalledWith(400);
+      expect(MockedEvent).not.toHaveBeenCalled();
+    });
+
+    it('should reject missing scheduling fields with 400', async () => {
+      mockRequest.body = { name: 'Lunch', organizerid: organizer };
+
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
+
+      expect(mockResponse.status).toHaveBeenCalledWith(400);
+      expect(mockResponse.json).toHaveBeenCalledWith({
+        message: 'dates must be an array of YYYY-MM-DD strings',
+      });
+      expect(MockedEvent).not.toHaveBeenCalled();
+    });
+
+    it('should reject an invalid time window with 400', async () => {
+      mockRequest.body = {
+        name: 'Lunch',
+        organizerid: organizer,
+        ...scheduling,
+        dayStartMinutes: 600,
+        dayEndMinutes: 540,
+      };
+
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
+
+      expect(mockResponse.status).toHaveBeenCalledWith(400);
+      expect(MockedEvent).not.toHaveBeenCalled();
+    });
+
+    it('should handle model errors thrown when building the event', async () => {
+      const error = new Error('Event validation failed: name is required');
+      mockRequest.body = { name: 'Lunch', organizerid: organizer, ...scheduling };
 
       (MockedEvent as jest.MockedClass<typeof Event>).mockImplementation(() => {
         throw error;
       });
 
-      await eventController.createEvent(
-        mockRequest as Request,
-        mockResponse as Response
-      );
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
 
       expect(mockResponse.status).toHaveBeenCalledWith(400);
       expect(mockResponse.json).toHaveBeenCalledWith({
@@ -187,23 +273,12 @@ describe('Event Controller', () => {
       });
     });
 
-    it('should handle missing required fields', async () => {
+    it('should handle save errors', async () => {
       const error = new Error('Event validation failed: organizerid is required');
-      mockRequest.body = {
-        name: 'Team Meeting',
-        eventtimeid: 'time1',
-        // Missing organizerid
-      };
+      mockRequest.body = { name: 'Lunch', organizerid: organizer, ...scheduling };
+      mockConstructorWithSave(jest.fn().mockRejectedValue(error));
 
-      const saveMock = jest.fn().mockRejectedValue(error);
-      (MockedEvent as jest.MockedClass<typeof Event>).mockImplementation(() => ({
-        save: saveMock,
-      } as any));
-
-      await eventController.createEvent(
-        mockRequest as Request,
-        mockResponse as Response
-      );
+      await eventController.createEvent(mockRequest as Request, mockResponse as Response);
 
       expect(mockResponse.status).toHaveBeenCalledWith(400);
       expect(mockResponse.json).toHaveBeenCalledWith({
@@ -211,5 +286,30 @@ describe('Event Controller', () => {
       });
     });
   });
-});
 
+  describe('getEventById with a proposed event (no eventtimeid)', () => {
+    it('should return the event including its scheduling fields', async () => {
+      const mockEvent = {
+        _id: '1',
+        name: 'Lunch',
+        status: 'proposed',
+        organizerid: { _id: 'user1' },
+        participantsid: [],
+        dates: ['2026-12-10'],
+        dayStartMinutes: 540,
+        dayEndMinutes: 600,
+        slotMinutes: 30,
+        timezone: 'UTC',
+      };
+      mockRequest.params = { id: '1' };
+      const populateMock = jest.fn().mockResolvedValue(mockEvent);
+      MockedEvent.findById = jest.fn().mockReturnValue({
+        populate: jest.fn().mockReturnValue({ populate: jest.fn().mockReturnValue({ populate: populateMock }) }),
+      });
+
+      await eventController.getEventById(mockRequest as Request, mockResponse as Response);
+
+      expect(mockResponse.json).toHaveBeenCalledWith(mockEvent);
+    });
+  });
+});

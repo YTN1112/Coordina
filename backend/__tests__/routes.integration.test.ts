@@ -49,7 +49,6 @@ describe('API routes (real app, stubbed database)', () => {
       ['PUT', '/api/events/64b000000000000000000001/availability'],
       ['POST', '/api/events/64b000000000000000000001/confirm'],
       ['GET', '/api/users/64b0000000000000000000a2'],
-      ['GET', '/api/eventtimes'],
     ])('%s %s returns 401 without a session', async (method, path) => {
       const response = await (request(app) as any)[method.toLowerCase()](path).send({ userId: ALICE });
       expect(response.status).toBe(401);
@@ -209,6 +208,8 @@ describe('API routes (real app, stubbed database)', () => {
       ['GET', '/api/users'], // would list every user's email
       ['POST', '/api/users'], // accounts are created only by signing in
       ['POST', '/api/users/sync'], // replaced by POST /api/auth/microsoft
+      ['GET', '/api/eventtimes'], // unused; times are set by POST /api/events/:id/confirm
+      ['POST', '/api/eventtimes'], // let anyone store records that never expire
     ])('%s %s no longer exists', async (method, path) => {
       const response = await (request(app) as any)[method.toLowerCase()](path).set('Cookie', cookieFor(ALICE)).send({});
       expect(response.status).toBe(404);

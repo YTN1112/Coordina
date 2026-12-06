@@ -6,7 +6,6 @@ import { ensureDbConnection } from "./configuration/db";
 
 import userRoutes from "./routes/userRoute";
 import eventRoutes from "./routes/eventRoute";
-import eventtimeRoute from "./routes/eventtimeRoute";
 import authRoutes from "./routes/auth";
 import { attachUser, requireAuth } from "./auth/session";
 
@@ -44,13 +43,12 @@ app.use(morgan("dev"));
 
 // Database connection: wait for the cached connection before any route that
 // may query MongoDB. Unknown routes still get a fast JSON 404 below.
-app.use(["/api/auth", "/api/users", "/api/events", "/api/eventtimes"], ensureDbConnection);
+app.use(["/api/auth", "/api/users", "/api/events"], ensureDbConnection);
 
 // Routes. Signing in (and the demo) is open; everything else needs a session.
 app.use("/api/auth", authRoutes);
 app.use("/api/users", requireAuth, userRoutes);
 app.use("/api/events", requireAuth, eventRoutes);
-app.use("/api/eventtimes", requireAuth, eventtimeRoute);
 
 app.get("/test", (req, res) => {
   res.status(200).send("It works!");
@@ -63,7 +61,6 @@ app.get("/", (req, res) => {
     endpoints: {
       users: "/api/users",
       events: "/api/events",
-      eventtime: "/api/eventtimes",
       auth: "/api/auth",
     },
   });

@@ -1,7 +1,15 @@
 // Local development / traditional hosting entry point.
 // On Vercel this file is not used: api/index.ts re-exports the app instead.
+import dns from "dns";
 import app from "./app";
 import connectDB from "./configuration/db";
+
+// Optional: some machines (VPNs, ad blockers, local DNS proxies) give Node a
+// resolver that refuses the SRV lookups `mongodb+srv://` needs, failing with
+// `querySrv ECONNREFUSED`. DNS_SERVERS=8.8.8.8,1.1.1.1 works around it locally.
+if (process.env.DNS_SERVERS) {
+  dns.setServers(process.env.DNS_SERVERS.split(",").map((s) => s.trim()).filter(Boolean));
+}
 
 const PORT = process.env.PORT || 5001;
 

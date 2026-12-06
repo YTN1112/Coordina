@@ -38,7 +38,7 @@ interface CalendarDay {
 export class CreateEventComponent {
   private readonly fb = inject(FormBuilder);
   private readonly eventService = inject(EventService);
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
   readonly maxDates = MAX_DATES;

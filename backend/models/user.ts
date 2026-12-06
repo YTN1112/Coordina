@@ -8,8 +8,10 @@ const userSchema = new mongoose.Schema(
     userName: { type: String, required: true, unique: true },
     numEvents: { type: Number, default: 0 },
     role: { type: String, enum: ["organizer", "participant"], default: "participant" },
-    isGuest: { type: Boolean, default: false }, // created by "Try the demo"
-    expiresAt: { type: Date }, // guests only; see the TTL index below
+    isGuest: { type: Boolean, default: false }, // no Microsoft account
+    // "demo": Try the demo (sandbox, deleted after 24h); "invite": answered an invite link by name
+    guestKind: { type: String, enum: ["demo", "invite"] },
+    expiresAt: { type: Date }, // demo guests (and guests on demo events); see the TTL index below
   },
   { timestamps: true }
 );

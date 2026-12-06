@@ -3,12 +3,14 @@
   <div class="auth-buttons">
     @if (auth.currentUser(); as user) {
       <span class="user-info">
-        @if (user.isGuest) {
+        @if (auth.isInvitedGuest()) {
+          <span class="guest-badge" title="Answering as a guest. Sign in with Microsoft to create your own events.">Guest</span>
+        } @else if (auth.isDemoGuest()) {
           <span class="guest-badge" title="Demo account: everything is deleted after 24 hours">Demo</span>
         }
         <span class="user-name">{{ user.name }}</span>
         <button type="button" (click)="logout()" class="header-btn header-btn--ghost">
-          {{ user.isGuest ? 'Exit demo' : 'Log out' }}
+          {{ auth.isDemoGuest() ? 'Exit demo' : auth.isInvitedGuest() ? 'Leave' : 'Log out' }}
         </button>
       </span>
     } @else {

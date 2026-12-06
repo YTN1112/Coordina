@@ -127,6 +127,81 @@ describe('API routes (real app, stubbed database)', () => {
       const response = await request(app).post('/api/auth/microsoft').send({});
       expect(response.status).toBe(400);
     });
+
+    it('GET /api/auth/me tells the browser which kind of guest this is', async () => {
+      MockedUser.findById = jest.fn().mockResolvedValue({ _id: ALICE, name: 'Ana', isGuest: true, guestKind: 'invite', userEmail: 'guest-1@invite.coordina.invalid' });
+      const response = await request(app).get('/api/auth/me').set('Cookie', cookieFor(ALICE));
+      expect(response.body).toEqual({ _id: ALICE, name: 'Ana', isGuest: true, guestKind: 'invite' });
+    });
+  });
+
+  describe('POST /api/auth/guest (answering an invite link without an account)', () => {
+    const EVENT = '64b000000000000000000001';
+    const GUEST = '64b0000000000000000000b1';
+    const guestCookie = (res: request.Response) => String(res.headers['set-cookie']);
+
+    beforeEach(() => {
+      MockedUser.countDocuments = jest.fn().mockResolvedValue(0);
+      MockedUser.create = jest.fn().mockImplementation(async (doc: any) => ({ _id: GUEST, ...doc }));
+      MockedEvent.findById = jest.fn().mockResolvedValue({ _id: EVENT });
+    });
+
+    it('creates a named invite guest with no expiry and no demo sandbox', async () => {
+      const response = await request(app).post('/api/auth/guest').send({ name: '  Ana  Ruiz ', eventId: EVENT });
+      expect(response.status).toBe(201);
+      expect(response.body).toEqual({
+        user: { _id: GUEST, name: 'Ana Ruiz', isGuest: true, guestKind: 'invite' },
+        eventId: EVENT,
+      });
+      const created = (MockedUser.create as jest.Mock).mock.calls[0][0];
+      expect(created).toMatchObject({ name: 'Ana Ruiz', isGuest: true, guestKind: 'invite' });
+      expect(created).not.toHaveProperty('expiresAt');
+      expect(MockedEvent.create).not.toHaveBeenCalled();
+      expect(guestCookie(response)).toContain(`${SESSION_COOKIE}=`);
+      expect(guestCookie(response)).toContain('HttpOnly');
+    });
+
+    it('makes a guest on a demo event expire with that event', async () => {
+      const eventExpiry = new Date(Date.now() + 3 * 60 * 60 * 1000);
+      MockedEvent.findById = jest.fn().mockResolvedValue({ _id: EVENT, expiresAt: eventExpiry });
+      const response = await request(app).post('/api/auth/guest').send({ name: 'Ana', eventId: EVENT });
+      expect(response.status).toBe(201);
+      expect((MockedUser.create as jest.Mock).mock.calls[0][0].expiresAt).toEqual(eventExpiry);
+    });
+
+    it.each([
+      [{ eventId: EVENT }, 400],
+      [{ name: '   ', eventId: EVENT }, 400],
+      [{ name: 'Ana', eventId: 'not-an-id' }, 400],
+    ])('rejects %j with %i', async (body, status) => {
+      const response = await request(app).post('/api/auth/guest').send(body);
+      expect(response.status).toBe(status);
+      expect(MockedUser.create).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 when the event does not exist', async () => {
+      MockedEvent.findById = jest.fn().mockResolvedValue(null);
+      const response = await request(app).post('/api/auth/guest').send({ name: 'Ana', eventId: EVENT });
+      expect(response.status).toBe(404);
+      expect(MockedUser.create).not.toHaveBeenCalled();
+    });
+
+    it('shares the hourly guest cap with the demo', async () => {
+      MockedUser.countDocuments = jest.fn().mockResolvedValue(300);
+      const response = await request(app).post('/api/auth/guest').send({ name: 'Ana', eventId: EVENT });
+      expect(response.status).toBe(429);
+      expect(MockedUser.create).not.toHaveBeenCalled();
+    });
+
+    it('does not let an invite guest create events', async () => {
+      const cookie = `${SESSION_COOKIE}=${createSessionToken(GUEST, 60_000, { guest: 'invite' })}`;
+      const response = await request(app)
+        .post('/api/events')
+        .set('Cookie', cookie)
+        .send({ name: 'Spam', dates: ['2026-12-10'], dayStartMinutes: 540, dayEndMinutes: 600, timezone: 'UTC' });
+      expect(response.status).toBe(403);
+      expect(response.body).toEqual({ message: 'Sign in with Microsoft to create your own events' });
+    });
   });
 
   describe('removed routes', () => {

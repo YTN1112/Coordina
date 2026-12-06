@@ -41,16 +41,18 @@ export const GUEST_NAME_MAX = 40;
  * ever rendered as text, so nothing else needs escaping.
  */
 export function guestDisplayName(requested: unknown, fallbackId: string): string {
-  if (typeof requested === "string") {
-    const clean = requested
-      .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, GUEST_NAME_MAX)
-      .trim();
-    if (clean) return clean;
-  }
-  return `Guest ${fallbackId.slice(0, 4).toUpperCase()}`;
+  return cleanGuestName(requested) || `Guest ${fallbackId.slice(0, 4).toUpperCase()}`;
+}
+
+/** The cleaned name, or "" if nothing usable was given. */
+export function cleanGuestName(requested: unknown): string {
+  if (typeof requested !== "string") return "";
+  return requested
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, GUEST_NAME_MAX)
+    .trim();
 }
 
 interface Rule {

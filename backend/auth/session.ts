@@ -14,6 +14,17 @@ import type { CookieOptions, Request, RequestHandler, Response } from "express";
 export const SESSION_COOKIE = "coordina_session";
 export const MEMBER_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 export const GUEST_SESSION_MS = 24 * 60 * 60 * 1000;
+/** Someone who answered an invite as a guest stays signed in this long (their answers stay longer). */
+export const INVITE_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Two kinds of guest:
+ * - "demo": clicked "Try the demo"; gets a sandbox, and everything they do is deleted after 24h.
+ * - "invite": opened someone's invite link and answered under their name; no sandbox, their
+ *   answers stay as long as the event does, and they cannot create events.
+ */
+export type GuestKind = "demo" | "invite";
+const GUEST_CODES: Record<GuestKind, number> = { demo: 1, invite: 2 };
 
 const DEV_FALLBACK_SECRET = "coordina-local-dev-secret-do-not-use-in-production";
 
@@ -38,18 +49,20 @@ const sign = (payload: string, secret: string) =>
 export interface SessionInfo {
   userId: string;
   isGuest: boolean;
-  /** When the session ends; for guests this is also when their data is deleted. */
+  /** Which kind of guest; absent for members. A guest without it is treated as "demo". */
+  guestKind?: GuestKind;
+  /** When the session ends; for demo guests this is also when their data is deleted. */
   expiresAt: Date;
 }
 
 export function createSessionToken(
   userId: string,
   ttlMs: number,
-  options: { guest?: boolean; secret?: string; now?: number } = {}
+  options: { guest?: boolean | GuestKind; secret?: string; now?: number } = {}
 ): string {
   const now = options.now ?? Date.now();
   const body: Record<string, unknown> = { uid: userId, exp: now + ttlMs };
-  if (options.guest) body.g = 1;
+  if (options.guest) body.g = GUEST_CODES[options.guest === true ? "demo" : options.guest];
   const payload = Buffer.from(JSON.stringify(body)).toString("base64url");
   return `${payload}.${sign(payload, options.secret ?? sessionSecret())}`;
 }
@@ -71,7 +84,13 @@ export function verifySessionToken(
   try {
     const { uid, exp, g } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (typeof uid !== "string" || typeof exp !== "number" || exp <= now) return null;
-    return { userId: uid, isGuest: g === 1, expiresAt: new Date(exp) };
+    const guestKind = g === GUEST_CODES.demo ? "demo" : g === GUEST_CODES.invite ? "invite" : undefined;
+    return {
+      userId: uid,
+      isGuest: !!guestKind,
+      ...(guestKind ? { guestKind } : {}),
+      expiresAt: new Date(exp),
+    };
   } catch {
     return null;
   }
@@ -105,7 +124,7 @@ export function setSessionCookie(
   res: Response,
   userId: string,
   ttlMs: number,
-  options: { guest?: boolean } = {}
+  options: { guest?: boolean | GuestKind } = {}
 ): void {
   res.cookie(SESSION_COOKIE, createSessionToken(userId, ttlMs, options), {
     ...cookieOptions(),

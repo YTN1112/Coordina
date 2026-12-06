@@ -6,15 +6,17 @@ import Eventtime from "../models/eventtime";
 import Availability from "../models/availability";
 import {
   GUEST_SESSION_MS,
+  INVITE_SESSION_MS,
   MEMBER_SESSION_MS,
   clearSessionCookie,
   setSessionCookie,
 } from "../auth/session";
 import { MicrosoftTokenError, verifyMicrosoftIdToken } from "../auth/microsoft";
-import { isValidTimezone } from "../Services/availabilityService";
+import { isObjectIdString, isValidTimezone } from "../Services/availabilityService";
 import {
   DEMO_FALLBACK_TIMEZONE,
   DEMO_PERSONAS,
+  cleanGuestName,
   demoAvailability,
   demoSchedule,
   guestDisplayName,
@@ -30,8 +32,18 @@ export function publicUser(user: any) {
     _id: String(user._id),
     name: user.name,
     isGuest: !!user.isGuest,
-    ...(user.isGuest ? {} : { userEmail: user.userEmail }),
+    // Guests made before invite links existed have no kind: they were all demo guests.
+    ...(user.isGuest ? { guestKind: user.guestKind ?? "demo" } : { userEmail: user.userEmail }),
   };
+}
+
+/** Too many guests (of either kind) in the last hour? Protects the free database from bots. */
+async function guestLimitReached(now: Date): Promise<boolean> {
+  const recentGuests = await User.countDocuments({
+    isGuest: true,
+    createdAt: { $gte: new Date(now.getTime() - 60 * 60 * 1000) },
+  });
+  return recentGuests >= MAX_GUESTS_PER_HOUR;
 }
 
 // GET /api/auth/me — who am I? 401 if not signed in (or the guest has expired).
@@ -114,18 +126,54 @@ async function demoPersonas() {
   );
 }
 
-// POST /api/auth/demo  Body: { timezone?, name? }
-// Creates a guest user with their own pre-filled demo events and signs them in.
-// `name` is used by people who open an invite link and answer as a guest.
+// POST /api/auth/guest  Body: { name, eventId }
+// For someone who opened an invite link and wants to answer without an
+// account. Creates a named guest with no demo sandbox. Their answers stay as
+// long as the event does (unless the event is itself a demo event, in which
+// case the guest expires with it). They cannot create events.
+export const joinAsGuest = async (req: Request, res: Response) => {
+  try {
+    const name = cleanGuestName(req.body?.name);
+    if (!name) return res.status(400).json({ message: "Please enter your name" });
+    const eventId = req.body?.eventId;
+    if (!isObjectIdString(eventId)) return res.status(400).json({ message: "Invalid event id" });
+
+    const event: any = await Event.findById(eventId);
+    if (!event) return res.status(404).json({ message: "This event no longer exists" });
+
+    const now = new Date();
+    if (await guestLimitReached(now)) {
+      return res.status(429).json({ message: "Too many guests right now. Please try again in a few minutes." });
+    }
+
+    const id = crypto.randomBytes(5).toString("hex");
+    const guest = await User.create({
+      name,
+      userEmail: `guest-${id}@invite.coordina.invalid`,
+      userName: `guest-${id}`,
+      isGuest: true,
+      guestKind: "invite",
+      ...(event.expiresAt ? { expiresAt: event.expiresAt } : {}),
+    });
+
+    // A guest on a demo event only needs to stay signed in as long as that event exists.
+    const ttl = event.expiresAt
+      ? Math.max(60_000, Math.min(INVITE_SESSION_MS, event.expiresAt.getTime() - now.getTime()))
+      : INVITE_SESSION_MS;
+    setSessionCookie(res, String(guest._id), ttl, { guest: "invite" });
+    res.status(201).json({ user: publicUser(guest), eventId: String(event._id) });
+  } catch (err: any) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+// POST /api/auth/demo  Body: { timezone? }
+// Creates a demo guest with their own pre-filled demo events and signs them in.
 // Everything created here expires (and is deleted by MongoDB) after 24 hours.
 export const startDemo = async (req: Request, res: Response) => {
   try {
     const now = new Date();
-    const recentGuests = await User.countDocuments({
-      isGuest: true,
-      createdAt: { $gte: new Date(now.getTime() - 60 * 60 * 1000) },
-    });
-    if (recentGuests >= MAX_GUESTS_PER_HOUR) {
+    if (await guestLimitReached(now)) {
       return res.status(429).json({ message: "The demo is busy right now. Please try again in a few minutes." });
     }
 
@@ -136,10 +184,11 @@ export const startDemo = async (req: Request, res: Response) => {
     const personas = await demoPersonas();
     const id = crypto.randomBytes(5).toString("hex");
     const guest = await User.create({
-      name: guestDisplayName(req.body?.name, id),
+      name: guestDisplayName(undefined, id),
       userEmail: `guest-${id}@demo.coordina.invalid`,
       userName: `guest-${id}`,
       isGuest: true,
+      guestKind: "demo",
       expiresAt,
     });
 
@@ -186,7 +235,7 @@ export const startDemo = async (req: Request, res: Response) => {
       expiresAt,
     });
 
-    setSessionCookie(res, String(guest._id), GUEST_SESSION_MS, { guest: true });
+    setSessionCookie(res, String(guest._id), GUEST_SESSION_MS, { guest: "demo" });
     res.status(201).json({ user: publicUser(guest), eventId: String(event._id) });
   } catch (err: any) {
     res.status(500).json({ message: err.message });

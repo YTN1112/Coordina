@@ -12,10 +12,20 @@ export function getCurrentUserId(req: Request): string | undefined {
   return req.auth?.userId;
 }
 
+/** True for "Try the demo" guests (a guest whose kind is unknown counts as one). */
+export function isDemoGuest(req: Request): boolean {
+  return !!req.auth?.isGuest && req.auth.guestKind !== "invite";
+}
+
+/** True for someone who answered an invite link as a guest. */
+export function isInvitedGuest(req: Request): boolean {
+  return !!req.auth?.isGuest && req.auth.guestKind === "invite";
+}
+
 /**
  * For a demo guest, when their data should be deleted (the end of their
- * session); undefined for real users, whose data never expires.
+ * session); undefined for members and invited guests, whose data stays.
  */
 export function guestExpiry(req: Request): Date | undefined {
-  return req.auth?.isGuest ? req.auth.expiresAt : undefined;
+  return isDemoGuest(req) ? req.auth!.expiresAt : undefined;
 }

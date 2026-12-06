@@ -15,10 +15,23 @@ describe('session tokens', () => {
     expect(verifySessionToken(token, SECRET, now + 1)).toEqual({
       userId: USER,
       isGuest: true,
+      guestKind: 'demo',
       expiresAt: new Date(now + 60_000),
     });
     const member = createSessionToken(USER, 60_000, { secret: SECRET, now });
-    expect(verifySessionToken(member, SECRET, now)?.isGuest).toBe(false);
+    expect(verifySessionToken(member, SECRET, now)).toEqual({
+      userId: USER,
+      isGuest: false,
+      expiresAt: new Date(now + 60_000),
+    });
+  });
+
+  it('records which kind of guest the session belongs to', () => {
+    const now = 1_000_000;
+    const demo = createSessionToken(USER, 60_000, { guest: 'demo', secret: SECRET, now });
+    const invite = createSessionToken(USER, 60_000, { guest: 'invite', secret: SECRET, now });
+    expect(verifySessionToken(demo, SECRET, now)?.guestKind).toBe('demo');
+    expect(verifySessionToken(invite, SECRET, now)).toMatchObject({ isGuest: true, guestKind: 'invite' });
   });
 
   it('rejects expired tokens', () => {

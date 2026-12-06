@@ -13,13 +13,13 @@
     Easily plan, track, and manage all your events in one place.
   </p>
 
-  @if (!auth.currentUser() && invited()) {
+  @if (!auth.currentUser() && inviteEventId(); as eventId) {
     <section class="demo-hero mb-5" aria-labelledby="invite-title">
       <h2 id="invite-title" class="demo-hero__title">You're invited to pick a time</h2>
       <p class="demo-hero__text">
         Someone shared a Coordina event with you. Mark when you're free and the group's best time updates instantly.
       </p>
-      <form class="invite-form" (submit)="$event.preventDefault(); demo.start(guestName.value)">
+      <form class="invite-form" (submit)="$event.preventDefault(); demo.joinAsGuest(guestName.value, eventId)">
         <label class="visually-hidden" for="guest-name">Your name</label>
         <input
           #guestName
@@ -37,7 +37,7 @@
       </form>
       <p class="demo-hero__fine-print">
         Or <button type="button" class="btn btn-link p-0 align-baseline" (click)="auth.loginWithMicrosoft()">sign in with Microsoft</button>
-        to keep your events. Guest answers are deleted after 24 hours.
+        to create events of your own. No account needed to answer.
       </p>
       @if (demo.error(); as error) {
         <p class="demo-hero__error" role="alert">{{ error }}</p>

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import Event from "../models/event";
-import { getCurrentUserId, guestExpiry } from "../middleware/currentUser";
+import { getCurrentUserId, guestExpiry, isInvitedGuest } from "../middleware/currentUser";
 import { isObjectIdString, validateSchedulingInput } from "../Services/availabilityService";
 
 // Anyone with an event's link can open it, so people on it are shown by name
@@ -44,13 +44,18 @@ export const getEventById = async (req: Request, res: Response) => {
 // is always the signed-in user; organizer or participant ids in the body are
 // ignored (people join an event by saving their availability). New events
 // start as "proposed" with no eventtimeid: the time is set by POST /:id/confirm.
-// Events made by a demo guest expire with the guest.
+// Events made by a demo guest expire with the guest. Invited guests cannot
+// create events: their data does not expire, so letting them would let anyone
+// fill the database without an account.
 export const createEvent = async (req: Request, res: Response) => {
   try {
     const body = req.body ?? {};
     const { name, eventLink, description, location } = body;
     const organizerid = getCurrentUserId(req);
     if (!organizerid) return res.status(401).json({ message: "Please sign in" });
+    if (isInvitedGuest(req)) {
+      return res.status(403).json({ message: "Sign in with Microsoft to create your own events" });
+    }
 
     if (typeof name !== "string" || name.trim() === "") {
       return res.status(400).json({ message: "name is required" });

@@ -1,4 +1,14 @@
 <div class="page">
+  @if (auth.isInvitedGuest()) {
+    <section class="c-card">
+      <h2>Create an event</h2>
+      <p>
+        You're answering as a guest, so you can mark your availability on events you're invited to,
+        but creating events needs an account.
+      </p>
+      <button type="button" class="btn btn-primary" (click)="auth.loginWithMicrosoft()">Sign in with Microsoft</button>
+    </section>
+  } @else {
   <form class="c-card" [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <h2>Create an event</h2>
     <p class="c-hint">Propose some days and a time window. Everyone marks when they are free, and you pick the best time.</p>
@@ -150,4 +160,5 @@
       </button>
     </div>
   </form>
+  }
 </div>

@@ -10,6 +10,8 @@ export interface SessionUser {
   _id: string;
   name: string;
   isGuest: boolean;
+  /** For guests: "demo" (Try the demo) or "invite" (answered an invite link by name). */
+  guestKind?: 'demo' | 'invite';
   userEmail?: string;
 }
 
@@ -20,8 +22,11 @@ export interface SessionUser {
  * cookie that page scripts cannot read or forge. This service asks the server
  * who the user is and keeps the answer in a signal.
  *
- * Two ways to get a session:
- * - "Try the demo": POST /api/auth/demo creates a guest with a pre-filled event.
+ * Three ways to get a session:
+ * - "Try the demo": POST /api/auth/demo creates a demo guest with a pre-filled
+ *   sandbox; everything is deleted after 24 hours.
+ * - "Continue as guest" on an invite link: POST /api/auth/guest creates a
+ *   named guest whose answers stay; they cannot create events.
  * - Microsoft: MSAL signs in, then the Microsoft ID token is sent to
  *   POST /api/auth/microsoft, which verifies it and sets the cookie.
  */
@@ -35,6 +40,10 @@ export class AuthService {
   /** The signed-in user, or null. */
   readonly currentUser = this.user.asReadonly();
   readonly isGuest = computed(() => !!this.user()?.isGuest);
+  /** A "Try the demo" visitor (a guest with no recorded kind is one too). */
+  readonly isDemoGuest = computed(() => this.isGuest() && this.user()?.guestKind !== 'invite');
+  /** Someone answering an invite link as a guest: can answer events, cannot create them. */
+  readonly isInvitedGuest = computed(() => this.isGuest() && this.user()?.guestKind === 'invite');
 
   /** In-flight or finished session check, shared by everyone who asks. */
   private session$: Observable<SessionUser | null> | null = null;
@@ -76,23 +85,25 @@ export class AuthService {
     return this.ensureSession();
   }
 
-  /**
-   * Starts a guest session with its own demo sandbox; resolves with the id of
-   * the guest's demo event. `name` is shown to others (e.g. when answering an
-   * invite); without it the server picks "Guest XXXX".
-   */
-  startDemo(name?: string): Observable<string> {
+  /** Starts a demo sandbox; resolves with the id of the guest's demo event. */
+  startDemo(): Observable<string> {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const body = name?.trim() ? { timezone, name: name.trim() } : { timezone };
-    return this.http
-      .post<{ user: SessionUser; eventId: string }>(`${this.api}/demo`, body)
-      .pipe(
-        tap(({ user }) => {
-          this.user.set(user);
-          this.session$ = of(user);
-        }),
-        map(({ eventId }) => eventId),
-      );
+    return this.startGuestSession(`${this.api}/demo`, { timezone });
+  }
+
+  /** Answers an invite link as a named guest (no sandbox); resolves with the event id. */
+  joinAsGuest(name: string, eventId: string): Observable<string> {
+    return this.startGuestSession(`${this.api}/guest`, { name: name.trim(), eventId });
+  }
+
+  private startGuestSession(url: string, body: object): Observable<string> {
+    return this.http.post<{ user: SessionUser; eventId: string }>(url, body).pipe(
+      tap(({ user }) => {
+        this.user.set(user);
+        this.session$ = of(user);
+      }),
+      map(({ eventId }) => eventId),
+    );
   }
 
   loginWithMicrosoft(): void {

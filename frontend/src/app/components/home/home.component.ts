@@ -25,9 +25,14 @@ export class HomeComponent {
     { initialValue: false },
   );
 
-  /** True when the visitor followed someone's invite link to an event. */
-  readonly invited = toSignal(
-    this.query.pipe(map((params) => /^\/event\//.test(params.get('next') ?? '') && hasPendingInvite())),
-    { initialValue: false },
+  /** The event the visitor was invited to, when they followed someone's invite link. */
+  readonly inviteEventId = toSignal(
+    this.query.pipe(
+      map((params) => {
+        const match = /^\/event\/([a-f0-9]{24})(?:[/?#]|$)/i.exec(params.get('next') ?? '');
+        return match && hasPendingInvite() ? match[1] : null;
+      }),
+    ),
+    { initialValue: null },
   );
 }

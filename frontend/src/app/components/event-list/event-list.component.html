@@ -9,6 +9,7 @@
     <h3>{{ event.name }}</h3>
     <p>{{ event.eventLink }}</p>
     <p><strong>📍 Location:</strong> {{ event.eventLink }}</p>
-    <p><strong>Date:</strong> {{ event.eventtimeid.startAt}}</p>
+    <p *ngIf="event.eventtimeid as time; else finding"><strong>Date:</strong> {{ time.startAt }}</p>
+    <ng-template #finding><p><span class="c-badge-finding">Finding a time</span></p></ng-template>
   </div>
 </div>

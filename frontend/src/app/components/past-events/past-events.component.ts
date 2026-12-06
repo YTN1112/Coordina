@@ -26,10 +26,10 @@ export class PastEventsComponent implements OnInit {
     this.eventService.getEvents(userId || undefined).subscribe({
       next: (data) => {
         const now = new Date();
-        this.events = data.filter(event => {
-          const eventDate = new Date(event.eventtimeid.startAt);
-          return eventDate < now;
-        });
+        // Only events with a confirmed time can be in the past.
+        this.events = data.filter(event =>
+          !!event.eventtimeid && new Date(event.eventtimeid.startAt) < now
+        );
       },
       error: (err) => console.error('Error fetching past events', err)
     });

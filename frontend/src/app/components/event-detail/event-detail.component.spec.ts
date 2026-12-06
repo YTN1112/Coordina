@@ -3,58 +3,76 @@ import { ActivatedRoute } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { EventDetailComponent } from './event-detail.component';
 import { EventService } from '../../services/event-service';
+import { AuthService } from '../../services/auth.service';
 import { Event } from '../../models/event';
+import { EventAvailability } from '../../models/availability';
 import { UserRole } from '../../models/user';
 
 describe('EventDetailComponent', () => {
   let component: EventDetailComponent;
   let fixture: ComponentFixture<EventDetailComponent>;
   let eventService: jasmine.SpyObj<EventService>;
-  let activatedRoute: any;
+  let activatedRoute: { snapshot: { paramMap: { get: jasmine.Spy } } };
 
-  const mockEvent: Event = {
+  const organizer = {
+    _id: 'u1',
+    name: 'John Doe',
+    userEmail: 'john@example.com',
+    userName: 'johndoe',
+    numEvents: '5',
+    role: UserRole.ORGANIZER,
+  };
+
+  const oldEvent: Event = {
     _id: '1',
     name: 'Test Event',
     eventLink: 'https://example.com/event',
+    status: 'scheduled',
+    eventtimeid: { startAt: '2024-12-01T10:00:00Z', endAt: '2024-12-01T11:00:00Z' },
+    organizerid: organizer,
+    participantsid: [],
+  };
+
+  const proposedEvent: Event = {
+    _id: '2',
+    name: 'Planning',
     status: 'proposed',
-    eventtimeid: {
-      startAt: '2024-12-01T10:00:00Z',
-      endAt: '2024-12-01T11:00:00Z'
-    },
-    organizerid: {
-      name: 'John Doe',
-      userEmail: 'john@example.com',
-      userName: 'johndoe',
-      numEvents: '5',
-      role: UserRole.ORGANIZER
-    },
-    participantsid: [
-      {
-        name: 'Jane Doe',
-        userEmail: 'jane@example.com',
-        userName: 'janedoe',
-        numEvents: '3',
-        role: UserRole.PARTICIPANT
-      }
-    ]
+    organizerid: organizer,
+    participantsid: [],
+    dates: ['2026-12-10', '2026-12-11'],
+    dayStartMinutes: 540,
+    dayEndMinutes: 600,
+    slotMinutes: 30,
+    timezone: 'America/Los_Angeles',
+  };
+
+  const availability: EventAvailability = {
+    slots: ['2026-12-10T09:00', '2026-12-10T09:30', '2026-12-11T09:00', '2026-12-11T09:30'],
+    responses: [
+      { user: { _id: 'u2', name: 'Ana' }, optimal: ['2026-12-11T09:30'], couldWork: [] },
+      { user: { _id: 'u1', name: 'John Doe' }, optimal: [], couldWork: ['2026-12-11T09:30'] },
+    ],
+    summary: [],
+    best: ['2026-12-11T09:30'],
+    totalResponders: 2,
   };
 
   beforeEach(async () => {
-    const eventServiceSpy = jasmine.createSpyObj('EventService', ['getEventById']);
-    activatedRoute = {
-      snapshot: {
-        paramMap: {
-          get: jasmine.createSpy('get').and.returnValue('1')
-        }
-      }
-    };
+    const eventServiceSpy = jasmine.createSpyObj('EventService', [
+      'getEventById',
+      'getAvailability',
+      'saveAvailability',
+      'confirmTime',
+    ]);
+    activatedRoute = { snapshot: { paramMap: { get: jasmine.createSpy('get').and.returnValue('1') } } };
 
     await TestBed.configureTestingModule({
       imports: [EventDetailComponent],
       providers: [
         { provide: EventService, useValue: eventServiceSpy },
-        { provide: ActivatedRoute, useValue: activatedRoute }
-      ]
+        { provide: ActivatedRoute, useValue: activatedRoute },
+        { provide: AuthService, useValue: { getUserId: () => 'u1' } },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(EventDetailComponent);
@@ -62,86 +80,57 @@ describe('EventDetailComponent', () => {
     eventService = TestBed.inject(EventService) as jasmine.SpyObj<EventService>;
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
-  it('should load event on init', () => {
-    eventService.getEventById.and.returnValue(of(mockEvent));
-
+  it('renders an old event that has a time but no scheduling fields', () => {
+    eventService.getEventById.and.returnValue(of(oldEvent));
     fixture.detectChanges();
 
     expect(eventService.getEventById).toHaveBeenCalledWith('1');
-    expect(component.event._id).toBe('1');
-    expect(component.event.name).toBe('Test Event');
-    expect(component.event.organizerid.name).toBe('John Doe');
+    expect(component.event()?.name).toBe('Test Event');
+    expect(component.schedule()).toBeNull();
+    expect(eventService.getAvailability).not.toHaveBeenCalled();
+    expect(component.confirmedTime()).not.toBeNull();
   });
 
-  it('should populate all event fields correctly', () => {
-    eventService.getEventById.and.returnValue(of(mockEvent));
-
+  it('loads availability for a proposed event and restores the user selection', () => {
+    eventService.getEventById.and.returnValue(of(proposedEvent));
+    eventService.getAvailability.and.returnValue(of(availability));
     fixture.detectChanges();
 
-    expect(component.event.name).toBe(mockEvent.name);
-    expect(component.event.eventLink).toBe(mockEvent.eventLink);
-    expect(component.event.status).toBe(mockEvent.status);
-    expect(component.event.eventtimeid.startAt).toBe(mockEvent.eventtimeid.startAt);
-    expect(component.event.eventtimeid.endAt).toBe(mockEvent.eventtimeid.endAt);
-    expect(component.event.organizerid.name).toBe(mockEvent.organizerid.name);
-    expect(component.event.organizerid.userEmail).toBe(mockEvent.organizerid.userEmail);
-    expect(component.event.organizerid.userName).toBe(mockEvent.organizerid.userName);
-    expect(component.event.participantsid.length).toBe(1);
+    expect(component.slots().length).toBe(4);
+    expect(component.mySelection()).toEqual({ '2026-12-11T09:30': 'couldWork' });
+    expect(component.isOrganizer()).toBeTrue();
+    expect(component.group().best).toEqual(['2026-12-11T09:30']);
+    expect(component.selectedSlot()).toBe('2026-12-11T09:30');
   });
 
-  it('should handle error when loading event', () => {
+  it('logs and reports an error when loading fails', () => {
     const consoleSpy = spyOn(console, 'error');
     const error = new Error('Failed to fetch event');
     eventService.getEventById.and.returnValue(throwError(() => error));
-
     fixture.detectChanges();
 
-    expect(eventService.getEventById).toHaveBeenCalledWith('1');
     expect(consoleSpy).toHaveBeenCalledWith('Error fetching event', error);
+    expect(component.loadError()).toBeTruthy();
   });
 
-  it('should not load event if no ID in route', () => {
+  it('does not load anything without an id', () => {
     activatedRoute.snapshot.paramMap.get.and.returnValue(null);
-    eventService.getEventById.and.returnValue(of(mockEvent));
-
     component.ngOnInit();
-
     expect(eventService.getEventById).not.toHaveBeenCalled();
   });
 
   describe('getBackRoute', () => {
-    it('should return /upcoming-events for future events', () => {
-      const futureDate = new Date();
-      futureDate.setDate(futureDate.getDate() + 1);
-      component.event.eventtimeid.startAt = futureDate.toISOString();
-
-      const route = component.getBackRoute();
-
-      expect(route).toBe('/upcoming-events');
+    it('sends events still finding a time to upcoming', () => {
+      component.event.set(proposedEvent);
+      expect(component.getBackRoute()).toBe('/upcoming-events');
     });
 
-    it('should return /past-events for past events', () => {
-      const pastDate = new Date();
-      pastDate.setDate(pastDate.getDate() - 1);
-      component.event.eventtimeid.startAt = pastDate.toISOString();
-
-      const route = component.getBackRoute();
-
-      expect(route).toBe('/past-events');
-    });
-
-    it('should return /past-events for events happening now', () => {
-      const now = new Date();
-      component.event.eventtimeid.startAt = now.toISOString();
-
-      const route = component.getBackRoute();
-
-      expect(route).toBe('/past-events');
+    it('uses the confirmed time otherwise', () => {
+      const future = new Date(Date.now() + 86_400_000).toISOString();
+      component.event.set({ ...oldEvent, eventtimeid: { startAt: future, endAt: future } });
+      expect(component.getBackRoute()).toBe('/upcoming-events');
+      component.event.set(oldEvent);
+      expect(component.getBackRoute()).toBe('/past-events');
     });
   });
 });
-

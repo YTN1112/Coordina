@@ -9,7 +9,9 @@
     <h3>{{ event.name }}</h3>
     <p class="description">{{ event.description }}</p>
     <p><strong>📍 Location:</strong> {{ event.location }}</p>
-    <p><strong>📅 Date:</strong> {{ event.eventtimeid.startAt | date:'fullDate' }}</p>
-    <p><strong>🕐 Time:</strong> {{ event.eventtimeid.startAt | date:'shortTime' }} – {{ event.eventtimeid.endAt | date:'shortTime' }}</p>
+    <ng-container *ngIf="event.eventtimeid as time">
+      <p><strong>📅 Date:</strong> {{ time.startAt | date:'fullDate' }}</p>
+      <p><strong>🕐 Time:</strong> {{ time.startAt | date:'shortTime' }} – {{ time.endAt | date:'shortTime' }}</p>
+    </ng-container>
   </div>
 </div>

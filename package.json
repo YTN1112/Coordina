@@ -1,16 +1,17 @@
 {
-  "dependencies": {
-    "@azure/msal-node": "^3.8.3",
-    "axios": "^1.13.2",
-    "cookie-parser": "^1.4.7",
-    "dotenv": "^17.2.3",
-    "express": "^5.1.0",
-    "express-session": "^1.18.2",
-    "hbs": "^4.2.0",
-    "http-errors": "^2.0.1",
-    "morgan": "^1.10.1"
+  "name": "coordina",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart group scheduling app that helps teams and friends find the best time to meet.",
+  "license": "MIT",
+  "engines": {
+    "node": "24.x"
   },
-  "devDependencies": {
-    "@types/express-session": "^1.18.2"
+  "scripts": {
+    "install:all": "npm install --prefix backend && npm install --prefix frontend",
+    "dev:backend": "npm run dev --prefix backend",
+    "dev:frontend": "npm start --prefix frontend",
+    "build": "npm run build --prefix frontend",
+    "test": "npm test --prefix backend"
   }
 }

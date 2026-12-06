@@ -147,9 +147,8 @@ export class CreateEventComponent {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.datesError() || this.windowError() || this.submitting()) return;
 
-    const userId = this.auth.getUserId();
-    if (!userId) {
-      this.apiError.set('We could not identify your account yet. Please wait a moment or sign in again.');
+    if (!this.auth.isLoggedIn()) {
+      this.apiError.set('Your session has ended. Please sign in again.');
       return;
     }
 
@@ -168,7 +167,7 @@ export class CreateEventComponent {
     };
 
     this.submitting.set(true);
-    this.eventService.createEvent(request, userId).subscribe({
+    this.eventService.createEvent(request).subscribe({
       next: (event) => this.router.navigate(['/event', event._id]),
       error: (err) => {
         this.apiError.set(apiErrorMessage(err, 'Could not create the event. Please try again.'));

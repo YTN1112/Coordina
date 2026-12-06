@@ -64,7 +64,8 @@ class DemoEventService {
     return of({ slots: this.slots, responses: this.responses, ...group }).pipe(delay(150));
   }
 
-  saveAvailability(_id: string, userId: string, optimal: SlotKey[], couldWork: SlotKey[]): Observable<AvailabilityDocument> {
+  saveAvailability(_id: string, optimal: SlotKey[], couldWork: SlotKey[]): Observable<AvailabilityDocument> {
+    const userId = ME;
     if (new URLSearchParams(location.search).has('failSave')) {
       return throwError(() => new Error('demo failure')).pipe(delay(400));
     }
@@ -75,7 +76,7 @@ class DemoEventService {
     return of({ _id: 'a', eventId: 'demo', userId, optimal, couldWork }).pipe(delay(400));
   }
 
-  confirmTime(_id: string, _userId: string, _slot: SlotKey, startAt: string, endAt: string): Observable<Event> {
+  confirmTime(_id: string, _slot: SlotKey, startAt: string, endAt: string): Observable<Event> {
     this.event = { ...this.event, status: 'scheduled', eventtimeid: { startAt, endAt } };
     return of(this.event).pipe(delay(400));
   }

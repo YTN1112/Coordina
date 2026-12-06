@@ -21,3 +21,68 @@
 .coordina-header .logo:hover {
   color: #dbeafe;
 }
+.coordina-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.auth-buttons,
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.user-name {
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.guest-badge {
+  background: #fde68a;
+  color: #78350f;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.header-btn {
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.header-btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.header-btn--light {
+  background: #ffffff;
+  color: #1d4ed8;
+  border: 1px solid #ffffff;
+}
+
+.header-btn--light:hover:not(:disabled) {
+  background: #dbeafe;
+}
+
+.header-btn--ghost {
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+.header-btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.12);
+}

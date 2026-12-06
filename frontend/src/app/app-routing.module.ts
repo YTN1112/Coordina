@@ -5,27 +5,27 @@ import { HomeComponent } from './components/home/home.component';
 import { EventListComponent } from './components/event-list/event-list.component';
 import { UpcomingEventsComponent } from './components/upcoming-events/upcoming-events-component';
 import { PastEventsComponent } from './components/past-events/past-events.component';
-import { MsalGuard } from '@azure/msal-angular';
+import { authGuard } from './services/auth.guard';
 import { MsalRedirectComponent } from '@azure/msal-angular';
 
 
 export const routes: Routes = [
   { path: '', component: HomeComponent },    
-  { path: 'events', component: EventListComponent, canActivate: [MsalGuard] },
+  { path: 'events', component: EventListComponent, canActivate: [authGuard] },
   {
     path: 'create',
     loadComponent: () =>
       import('./components/create-event/create-event.component').then(m => m.CreateEventComponent),
-    canActivate: [MsalGuard]
+    canActivate: [authGuard]
   },
   {
     path: 'event/:id',
     loadComponent: () =>
       import('./components/event-detail/event-detail.component').then(m => m.EventDetailComponent),
-    canActivate: [MsalGuard]
+    canActivate: [authGuard]
   },
-  { path: 'upcoming-events', component: UpcomingEventsComponent, canActivate: [MsalGuard] },
-  { path: 'past-events', component: PastEventsComponent, canActivate: [MsalGuard] },
+  { path: 'upcoming-events', component: UpcomingEventsComponent, canActivate: [authGuard] },
+  { path: 'past-events', component: PastEventsComponent, canActivate: [authGuard] },
   { path: 'auth', component: MsalRedirectComponent },
   // Dev-only availability preview with fake data; see dev-preview/dev-preview.routes.ts.
   ...(isDevMode()

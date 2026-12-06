@@ -1,7 +1,8 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners, provideZoneChangeDetection } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { routes } from './app-routing.module';
-import { provideHttpClient, withInterceptorsFromDi, HTTP_INTERCEPTORS } from "@angular/common/http";
+import { provideHttpClient, withInterceptors, withInterceptorsFromDi, HTTP_INTERCEPTORS } from "@angular/common/http";
+import { credentialsInterceptor } from "./services/credentials.interceptor";
 import { 
   MsalInterceptor, 
   MSAL_INSTANCE, 
@@ -25,7 +26,8 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes),
     
     // HTTP Client with interceptors
-    provideHttpClient(withInterceptorsFromDi()),
+    // HTTP client: cookies on API calls (our session), plus the MSAL interceptor below
+    provideHttpClient(withInterceptors([credentialsInterceptor]), withInterceptorsFromDi()),
     
     // MSAL HTTP Interceptor - attaches tokens to API calls
     {

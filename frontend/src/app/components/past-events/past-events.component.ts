@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { EventService } from '../../services/event-service';
 import { Event } from '../../models/event';
 import { Router } from '@angular/router';
-import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-past-events',
@@ -15,15 +14,14 @@ import { AuthService } from '../../services/auth.service';
 export class PastEventsComponent implements OnInit {
   events: Event[] = [];
 
-  constructor(private eventService: EventService, private router: Router, private authService: AuthService) {}
+  constructor(private eventService: EventService, private router: Router) {}
 
   ngOnInit(): void {
     this.loadEvents();
   }
 
   loadEvents(): void {
-    const userId = this.authService.getUserId();
-    this.eventService.getEvents(userId || undefined).subscribe({
+    this.eventService.getEvents().subscribe({
       next: (data) => {
         const now = new Date();
         // Only events with a confirmed time can be in the past.

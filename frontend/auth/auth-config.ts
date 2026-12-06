@@ -53,8 +53,10 @@ export function MSALInstanceFactory(): IPublicClientApplication {
 
 export function MSALInterceptorConfigFactory(): MsalInterceptorConfiguration {
   const protectedResourceMap = new Map<string, Array<string>>();
-  // Protect your backend API
-  protectedResourceMap.set(environment.apiConfig.baseUrl + "/*", environment.apiConfig.scopes);
+  // Our own API is NOT listed here: it authenticates with a signed session
+  // cookie (see AuthService), and guests have no Microsoft account at all.
+  // Attaching a Microsoft Graph token to our API calls would be useless to the
+  // server and would send guests to Microsoft's sign-in page.
   // Microsoft Graph API (if needed)
   protectedResourceMap.set("https://graph.microsoft.com/v1.0/me", ["user.read"]);
 

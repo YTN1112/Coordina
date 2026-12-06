@@ -180,7 +180,7 @@ export class EventDetailComponent implements OnInit {
             return of({ ok: false as const, message: 'You need to be signed in to save your availability.' });
           }
           this.saveState.set('saving');
-          return this.eventService.saveAvailability(eventId, uid, lists.optimal, lists.couldWork).pipe(
+          return this.eventService.saveAvailability(eventId, lists.optimal, lists.couldWork).pipe(
             map(() => ({ ok: true as const, json })),
             catchError((err: unknown) =>
               of({ ok: false as const, message: apiErrorMessage(err, 'Could not save your availability.') }),
@@ -210,7 +210,7 @@ export class EventDetailComponent implements OnInit {
       const uid = this.auth.getUserId();
       if (this.saveState() === 'pending' && eventId && uid && this.currentJson() !== this.lastSavedJson) {
         const { optimal, couldWork } = selectionToLists(this.mySelection(), this.slots());
-        this.eventService.saveAvailability(eventId, uid, optimal, couldWork).subscribe({ error: () => {} });
+        this.eventService.saveAvailability(eventId, optimal, couldWork).subscribe({ error: () => {} });
       }
     });
   }
@@ -289,7 +289,7 @@ export class EventDetailComponent implements OnInit {
     const { startAt, endAt } = slotRangeToIso(key, this.duration(), s.timezone);
     this.confirming.set(true);
     this.confirmError.set(null);
-    this.eventService.confirmTime(e._id, uid, key, startAt, endAt).subscribe({
+    this.eventService.confirmTime(e._id, key, startAt, endAt).subscribe({
       next: (updated) => {
         this.event.set(updated);
         this.pickedSlot.set(null);

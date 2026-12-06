@@ -36,8 +36,12 @@ export class AppComponent implements OnInit, OnDestroy {
       )
       .subscribe(() => {
         this.setActiveAccount();
+        // MSAL is idle (any sign-in redirect is processed): resolve the session.
+        // With a fresh Microsoft account this trades its ID token for our cookie.
         if (this.msalService.instance.getActiveAccount()) {
-          this.authService.syncUser().subscribe();
+          this.authService.refreshSession().subscribe();
+        } else {
+          this.authService.ensureSession().subscribe();
         }
       });
   }

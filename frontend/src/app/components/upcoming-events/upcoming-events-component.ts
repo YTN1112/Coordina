@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { EventService } from '../../services/event-service';
 import { Event } from '../../models/event';
 import { Router } from '@angular/router';
-import { AuthService } from '../../services/auth.service';
 import { formatDate, sortedDates } from '../../services/slots';
 
 
@@ -22,7 +21,6 @@ export class UpcomingEventsComponent implements OnInit {
     constructor(
       private eventService: EventService, 
       private router: Router,
-      private authService: AuthService  // NEW
   ) {}
 
   ngOnInit(): void {
@@ -31,8 +29,7 @@ export class UpcomingEventsComponent implements OnInit {
 
 
   loadEvents(): void {
-    const userId = this.authService.getUserId(); // Get the current user's MongoDB _id
-    this.eventService.getEvents(userId || undefined).subscribe({
+    this.eventService.getEvents().subscribe({
       next: (data) => {
         const now = new Date();
         // Events without a confirmed time are still being scheduled, so they are upcoming.

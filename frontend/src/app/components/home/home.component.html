@@ -9,9 +9,32 @@
       style="width: 200px; max-width: 100%; opacity: 0.9;"
     />
   </div>
-  <p class="text-center text-muted mb-5">
+  <p class="text-center text-muted mb-4">
     Easily plan, track, and manage all your events in one place.
   </p>
+
+  @if (!auth.currentUser()) {
+    <section class="demo-hero mb-5" aria-labelledby="demo-title">
+      @if (signInRequired()) {
+        <p class="demo-hero__notice" role="status">Please sign in or try the demo to open that page.</p>
+      }
+      <h2 id="demo-title" class="demo-hero__title">Find the time that works for everyone</h2>
+      <p class="demo-hero__text">
+        Paint when you're free, mark times as <strong>Optimal</strong> or <strong>Could work</strong>,
+        and Coordina highlights the slot the most people can make.
+      </p>
+      <button type="button" class="btn btn-primary btn-lg demo-hero__cta" (click)="demo.start()" [disabled]="demo.starting()">
+        {{ demo.starting() ? 'Setting up your demo…' : 'Try the live demo' }}
+      </button>
+      <p class="demo-hero__fine-print">
+        No sign-up. You get your own sample event with five teammates' availability already filled in.
+        Demo data is deleted after 24 hours.
+      </p>
+      @if (demo.error(); as error) {
+        <p class="demo-hero__error" role="alert">{{ error }}</p>
+      }
+    </section>
+  }
 
   <!-- Top entry cards -->
   <div class="row text-center g-4">

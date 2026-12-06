@@ -1,32 +1,24 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterModule } from '@angular/router';
-import { CommonModule } from '@angular/common';
 import { AuthService } from '../../services/auth.service';
+import { DemoLauncher } from '../../services/demo-launcher.service';
 
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [RouterModule, CommonModule],
+  imports: [RouterModule],
   templateUrl: './header.component.html',
-  styleUrls: ['./header.component.css']
+  styleUrls: ['./header.component.css'],
 })
 export class HeaderComponent {
-  
-  constructor(public authService: AuthService) { }
-
-  get isLoggedIn(): boolean {
-    return this.authService.isLoggedIn();
-  }
-
-  get userName(): string {
-    return this.authService.getUserName() || 'User';
-  }
+  readonly auth = inject(AuthService);
+  readonly demo = inject(DemoLauncher);
 
   login(): void {
-    this.authService.login();
+    this.auth.loginWithMicrosoft();
   }
 
   logout(): void {
-    this.authService.logout();
+    this.auth.logout();
   }
 }

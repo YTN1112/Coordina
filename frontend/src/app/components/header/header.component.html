@@ -1,10 +1,21 @@
 <header class="coordina-header">
   <h1 routerLink="/" class="logo">Coordina</h1>
   <div class="auth-buttons">
-    <button *ngIf="!isLoggedIn" (click)="login()" class="login-btn">Login With Microsoft</button>
-    <span *ngIf="isLoggedIn" class="user-info">
-      Welcome, {{ userName }}
-      <button (click)="logout()" class="logout-btn">Logout</button>
-    </span>
+    @if (auth.currentUser(); as user) {
+      <span class="user-info">
+        @if (user.isGuest) {
+          <span class="guest-badge" title="Demo account: everything is deleted after 24 hours">Demo</span>
+        }
+        <span class="user-name">{{ user.name }}</span>
+        <button type="button" (click)="logout()" class="header-btn header-btn--ghost">
+          {{ user.isGuest ? 'Exit demo' : 'Log out' }}
+        </button>
+      </span>
+    } @else {
+      <button type="button" (click)="demo.start()" class="header-btn header-btn--light" [disabled]="demo.starting()">
+        {{ demo.starting() ? 'Starting…' : 'Try the demo' }}
+      </button>
+      <button type="button" (click)="login()" class="header-btn header-btn--ghost">Sign in with Microsoft</button>
+    }
   </div>
 </header>

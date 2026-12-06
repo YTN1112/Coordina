@@ -103,15 +103,17 @@ async function run() {
 
         // For each event, assign availability for each user for the linked eventtime
         for (let event of events) {
+            if (!event.eventtimeid) continue;
             const eventtime = eventTimeMap.get(event.eventtimeid.toString());
             if (!eventtime) continue;
 
             for (let user of users) {
+                // Seeded events have no scheduling fields, hence no slots.
                 availabilityDocs.push({
                     userId: user._id,
                     eventId: event._id,
-                    eventtimeid: eventtime._id,
-                    status: ["available", "unavailable", "maybe"][Math.floor(Math.random() * 3)]
+                    optimal: [],
+                    couldWork: []
                 });
             }
         }

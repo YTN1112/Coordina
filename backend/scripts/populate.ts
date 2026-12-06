@@ -1,15 +1,17 @@
+import dotenv from "dotenv";
 import mongoose from "mongoose";
-import User from "../models/user";          
-import Event from "../models/event";        
+import User from "../models/user";
+import Event from "../models/event";
 import EventTime from "../models/eventtime";
 import Availability from "../models/availability";
 
-const MONGO_URI = "mongodb+srv://coordina_db_user:coordina@cluster0.tcbdna5.mongodb.net/coordina?appName=Cluster0";
+dotenv.config();
 
 async function run() {
      try {
-        
-        const mongoUri = MONGO_URI;
+        // WARNING: this script deletes all users, events and availability
+        // in the database MONGO_URI points to before inserting sample data.
+        const mongoUri = process.env.MONGO_URI;
         if (!mongoUri) {
           throw new Error("MONGO_URI environment variable is not defined");
         }

@@ -3,7 +3,7 @@ import Event from "../models/event";
 import Availability from "../models/availability";
 import Eventtime from "../models/eventtime";
 import User from "../models/user";
-import { getCurrentUserId } from "../middleware/currentUser";
+import { getCurrentUserId, guestExpiry } from "../middleware/currentUser";
 import {
   computeSummary,
   generateSlots,
@@ -30,7 +30,7 @@ function readIds(req: Request, res: Response, requireUser: boolean) {
   const userId = getCurrentUserId(req);
   if (requireUser) {
     if (userId === undefined) {
-      res.status(400).json({ message: "userId is required" });
+      res.status(401).json({ message: "Please sign in" });
       return null;
     }
     if (!isObjectIdString(userId)) {
@@ -44,7 +44,7 @@ function readIds(req: Request, res: Response, requireUser: boolean) {
 const idOf = (value: any): string => String(value?._id ?? value);
 
 // PUT /api/events/:id/availability
-// Body: { userId, optimal: string[], couldWork: string[] }
+// Body: { optimal: string[], couldWork: string[] } for the signed-in user.
 export const saveAvailability = async (req: Request, res: Response) => {
   try {
     const ids = readIds(req, res, true);
@@ -61,10 +61,18 @@ export const saveAvailability = async (req: Request, res: Response) => {
     const userExists = await User.exists({ _id: userId });
     if (!userExists) return res.status(404).json({ message: "User not found" });
 
+    // Availability on a demo event, or saved by a demo guest, expires with it.
+    const expiresAt: Date | undefined = event.expiresAt ?? guestExpiry(req);
     const upsert = () =>
       Availability.findOneAndUpdate(
         { eventId, userId },
-        { $set: { optimal: result.value.optimal, couldWork: result.value.couldWork } },
+        {
+          $set: {
+            optimal: result.value.optimal,
+            couldWork: result.value.couldWork,
+            ...(expiresAt ? { expiresAt } : {}),
+          },
+        },
         { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
       );
     let saved;
@@ -122,7 +130,7 @@ export const getAvailability = async (req: Request, res: Response) => {
 };
 
 // POST /api/events/:id/confirm
-// Body: { userId, slot, startAt, endAt } with startAt/endAt as ISO instants.
+// Body: { slot, startAt, endAt } with startAt/endAt as ISO instants. Organizer only.
 export const confirmTime = async (req: Request, res: Response) => {
   try {
     const ids = readIds(req, res, true);
@@ -151,7 +159,11 @@ export const confirmTime = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "endAt must be after startAt" });
     }
 
-    const eventtime = await Eventtime.create({ startAt: start, endAt: end });
+    const eventtime = await Eventtime.create({
+      startAt: start,
+      endAt: end,
+      ...(event.expiresAt ? { expiresAt: event.expiresAt } : {}),
+    });
     event.eventtimeid = eventtime._id;
     event.status = "scheduled";
     await event.save();

@@ -1,10 +1,11 @@
-import express from 'express';
-const authController = require('../controllers/authController');
+import express from "express";
+import { logout, me, microsoftSignIn, startDemo } from "../controllers/authController";
 
 const router = express.Router();
 
-router.get('/signin', authController.signIn);
-router.get('/signout', authController.signOut);
-router.post('/redirect', authController.handleRedirect);
+router.get("/me", me);
+router.post("/microsoft", microsoftSignIn);
+router.post("/demo", startDemo);
+router.post("/logout", logout);
 
 export default router;

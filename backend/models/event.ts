@@ -21,8 +21,13 @@ const eventSchema = new mongoose.Schema(
         dayEndMinutes: { type: Number, min: 1, max: 1440 },
         slotMinutes: { type: Number, enum: [15, 30, 60], default: 30 },
         timezone: { type: String }, // IANA name, e.g. America/Los_Angeles
+
+        expiresAt: { type: Date }, // demo events only; see the TTL index below
     },
     { timestamps: true }
 );
+
+// Demo events delete themselves once `expiresAt` passes (MongoDB TTL index).
+eventSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default mongoose.model("Event", eventSchema);

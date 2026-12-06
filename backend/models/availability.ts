@@ -9,9 +9,13 @@ const availabilitySchema = new mongoose.Schema(
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
         optimal: { type: [String], default: [] },
         couldWork: { type: [String], default: [] },
+        expiresAt: { type: Date }, // demo events only; see the TTL index below
     },
     { timestamps: true }
 );
+
+// Availability on demo events deletes itself once `expiresAt` passes (TTL index).
+availabilitySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 availabilitySchema.index({ eventId: 1, userId: 1 }, { unique: true });
 

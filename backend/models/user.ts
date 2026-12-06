@@ -8,8 +8,15 @@ const userSchema = new mongoose.Schema(
     userName: { type: String, required: true, unique: true },
     numEvents: { type: Number, default: 0 },
     role: { type: String, enum: ["organizer", "participant"], default: "participant" },
+    isGuest: { type: Boolean, default: false }, // created by "Try the demo"
+    expiresAt: { type: Date }, // guests only; see the TTL index below
   },
   { timestamps: true }
 );
+
+// Guests delete themselves: MongoDB's TTL monitor removes a document once
+// `expiresAt` has passed (it checks about once a minute). Real users have no
+// expiresAt and are never deleted.
+userSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default mongoose.model("User", userSchema);

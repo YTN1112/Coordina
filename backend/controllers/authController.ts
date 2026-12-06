@@ -1,14 +1,192 @@
-import { Request, Response, NextFunction } from 'express';
-const authProvider = require('../auth/AuthProvider');
+import crypto from "crypto";
+import { Request, Response } from "express";
+import User from "../models/user";
+import Event from "../models/event";
+import Eventtime from "../models/eventtime";
+import Availability from "../models/availability";
+import {
+  GUEST_SESSION_MS,
+  MEMBER_SESSION_MS,
+  clearSessionCookie,
+  setSessionCookie,
+} from "../auth/session";
+import { MicrosoftTokenError, verifyMicrosoftIdToken } from "../auth/microsoft";
+import { isValidTimezone } from "../Services/availabilityService";
+import {
+  DEMO_FALLBACK_TIMEZONE,
+  DEMO_PERSONAS,
+  demoAvailability,
+  demoSchedule,
+  personaEmail,
+} from "../Services/demoService";
 
-exports.signIn = async (req: Request, res: Response, next: NextFunction) => {
-    return authProvider.login(req, res, next);
+/** Caps how many demo sandboxes can be created per hour, so a bot cannot fill the free database. */
+export const MAX_GUESTS_PER_HOUR = 300;
+
+/** What the browser is told about the signed-in user. */
+export function publicUser(user: any) {
+  return {
+    _id: String(user._id),
+    name: user.name,
+    isGuest: !!user.isGuest,
+    ...(user.isGuest ? {} : { userEmail: user.userEmail }),
+  };
+}
+
+// GET /api/auth/me — who am I? 401 if not signed in (or the guest has expired).
+export const me = async (req: Request, res: Response) => {
+  try {
+    if (!req.auth) return res.status(401).json({ message: "Not signed in" });
+    const user = await User.findById(req.auth.userId);
+    if (!user) {
+      clearSessionCookie(res);
+      return res.status(401).json({ message: "Not signed in" });
+    }
+    res.json(publicUser(user));
+  } catch (err: any) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
-exports.handleRedirect = async (req: Request, res: Response, next: NextFunction) => {
-    return authProvider.handleRedirect(req, res, next);
+// POST /api/auth/logout
+export const logout = (_req: Request, res: Response) => {
+  clearSessionCookie(res);
+  res.status(204).end();
 };
 
-exports.signOut = async (req: Request, res: Response, next: NextFunction) => {
-    return authProvider.logout(req, res, next);
+// POST /api/auth/microsoft  Body: { idToken }
+// Verifies the Microsoft ID token, finds or creates the user, sets the session cookie.
+export const microsoftSignIn = async (req: Request, res: Response) => {
+  const idToken = req.body?.idToken;
+  if (typeof idToken !== "string" || !idToken) {
+    return res.status(400).json({ message: "idToken is required" });
+  }
+  if (!process.env.CLIENT_ID) {
+    return res.status(503).json({ message: "Microsoft sign-in is not configured on this server" });
+  }
+  try {
+    const identity = await verifyMicrosoftIdToken(idToken);
+
+    // Match by Microsoft id first, then by email (users created before this
+    // change were stored by email), then create.
+    let user =
+      (await User.findOne({ microsoftId: identity.microsoftId })) ??
+      (await User.findOne({ userEmail: identity.email }));
+    if (user) {
+      user.microsoftId = identity.microsoftId;
+      user.name = identity.name;
+      await user.save();
+    } else {
+      user = await User.create({
+        microsoftId: identity.microsoftId,
+        userEmail: identity.email,
+        userName: identity.email,
+        name: identity.name,
+      });
+    }
+
+    setSessionCookie(res, String(user._id), MEMBER_SESSION_MS);
+    res.json(publicUser(user));
+  } catch (err: any) {
+    if (err instanceof MicrosoftTokenError) return res.status(401).json({ message: err.message });
+    res.status(500).json({ message: err.message });
+  }
+};
+
+/** Finds or creates the five shared demo teammates. */
+async function demoPersonas() {
+  return Promise.all(
+    DEMO_PERSONAS.map(async (p) => {
+      const upsert = () =>
+        User.findOneAndUpdate(
+          { userEmail: personaEmail(p.key) },
+          { $setOnInsert: { name: p.name, userEmail: personaEmail(p.key), userName: `demo-${p.key}` } },
+          { upsert: true, new: true }
+        );
+      try {
+        return await upsert();
+      } catch (err: any) {
+        if (err?.code !== 11000) throw err; // two first demos at once raced on the unique email
+        return await upsert();
+      }
+    })
+  );
+}
+
+// POST /api/auth/demo  Body: { timezone? }
+// Creates a guest user with their own pre-filled demo events and signs them in.
+// Everything created here expires (and is deleted by MongoDB) after 24 hours.
+export const startDemo = async (req: Request, res: Response) => {
+  try {
+    const now = new Date();
+    const recentGuests = await User.countDocuments({
+      isGuest: true,
+      createdAt: { $gte: new Date(now.getTime() - 60 * 60 * 1000) },
+    });
+    if (recentGuests >= MAX_GUESTS_PER_HOUR) {
+      return res.status(429).json({ message: "The demo is busy right now. Please try again in a few minutes." });
+    }
+
+    const requested = req.body?.timezone;
+    const timezone = isValidTimezone(requested) ? requested : DEMO_FALLBACK_TIMEZONE;
+    const expiresAt = new Date(now.getTime() + GUEST_SESSION_MS);
+
+    const personas = await demoPersonas();
+    const id = crypto.randomBytes(5).toString("hex");
+    const guest = await User.create({
+      name: `Guest ${id.slice(0, 4).toUpperCase()}`,
+      userEmail: `guest-${id}@demo.coordina.invalid`,
+      userName: `guest-${id}`,
+      isGuest: true,
+      expiresAt,
+    });
+
+    // 1. The interactive event: still finding a time, organized by the guest.
+    const schedule = demoSchedule(timezone, now);
+    const event = await Event.create({
+      name: "Team offsite planning",
+      description:
+        "Demo event. Five teammates have already marked when they're free. " +
+        "Paint your own availability and watch the best time update, then confirm it.",
+      location: "Conference room B / Zoom",
+      status: "proposed",
+      organizerid: guest._id,
+      participantsid: personas.map((p) => p._id),
+      ...schedule,
+      expiresAt,
+    });
+    const byPersona = demoAvailability(schedule.dates);
+    await Availability.insertMany(
+      DEMO_PERSONAS.map((p, i) => ({
+        eventId: event._id,
+        userId: personas[i]._id,
+        ...byPersona[p.key],
+        expiresAt,
+      }))
+    );
+
+    // 2. A finished event, so "Past events" is not empty.
+    const kickoffStart = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000);
+    kickoffStart.setUTCMinutes(0, 0, 0);
+    const kickoffTime = await Eventtime.create({
+      startAt: kickoffStart,
+      endAt: new Date(kickoffStart.getTime() + 60 * 60 * 1000),
+      expiresAt,
+    });
+    await Event.create({
+      name: "Project kickoff",
+      description: "Demo event that has already happened.",
+      location: "Zoom",
+      status: "scheduled",
+      eventtimeid: kickoffTime._id,
+      organizerid: personas[0]._id,
+      participantsid: [guest._id, ...personas.slice(1).map((p) => p._id)],
+      expiresAt,
+    });
+
+    setSessionCookie(res, String(guest._id), GUEST_SESSION_MS, { guest: true });
+    res.status(201).json({ user: publicUser(guest), eventId: String(event._id) });
+  } catch (err: any) {
+    res.status(500).json({ message: err.message });
+  }
 };

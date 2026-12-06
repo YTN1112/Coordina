@@ -76,10 +76,14 @@ Unique index on `{ eventId, userId }`. Timestamps on.
 
 The backend reads the current user through one helper,
 `backend/middleware/currentUser.ts`, exporting
-`getCurrentUserId(req: Request): string | undefined`. For now it returns
-`req.body?.userId ?? req.query.userId`. A later step will switch it to a signed
-login cookie; nothing else should read `userId` from the request directly in
-new code.
+`getCurrentUserId(req: Request): string | undefined`. It returns the user from
+the signed, httpOnly session cookie (`backend/auth/session.ts`), which is set
+by `POST /api/auth/demo` (guest) or `POST /api/auth/microsoft` (verified
+Microsoft ID token). A `userId` sent in a body or query string is ignored.
+All `/api` routes except `/api/auth/*` return `401` without a session.
+
+Where the API sections below mention `userId` in a request body, read it as
+"the signed-in user"; clients no longer send it.
 
 ## API
 

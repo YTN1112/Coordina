@@ -1,14 +1,15 @@
 import { Request, Response } from "express";
 import Event from "../models/event";
-import { getCurrentUserId } from "../middleware/currentUser";
+import { getCurrentUserId, guestExpiry } from "../middleware/currentUser";
 import { isObjectIdString, validateSchedulingInput } from "../Services/availabilityService";
 
-// GET all Events
+// GET all Events the current user organizes or takes part in
 export const getAllEvents = async (req: Request, res: Response) => {
   try {
     const userId = getCurrentUserId(req);
-    const filter = userId ? { $or: [{ participantsid: userId }, { organizerid: userId }] } : {};
-    const Events = await Event.find(filter) // where user Id matches
+    if (!userId) return res.status(401).json({ message: "Please sign in" });
+    const filter = { $or: [{ participantsid: userId }, { organizerid: userId }] };
+    const Events = await Event.find(filter)
       .populate("eventtimeid")
       .populate("organizerid")
       .populate("participantsid");
@@ -34,22 +35,24 @@ export const getEventById = async (req: Request, res: Response) => {
 
 // POST create Event
 //
-// Body: name, description?, location?, eventLink?, participantsid?, plus the
-// scheduling fields dates, dayStartMinutes, dayEndMinutes, slotMinutes?,
-// timezone. The organizer is the current user; an explicit `organizerid` in
-// the body is still accepted as a fallback. New events always start as
-// "proposed" with no eventtimeid: the time is set by POST /:id/confirm.
+// Body: name, description?, location?, eventLink?, plus the scheduling fields
+// dates, dayStartMinutes, dayEndMinutes, slotMinutes?, timezone. The organizer
+// is always the signed-in user; organizer or participant ids in the body are
+// ignored (people join an event by saving their availability). New events
+// start as "proposed" with no eventtimeid: the time is set by POST /:id/confirm.
+// Events made by a demo guest expire with the guest.
 export const createEvent = async (req: Request, res: Response) => {
   try {
     const body = req.body ?? {};
-    const { name, eventLink, description, location, participantsid } = body;
-    const organizerid = getCurrentUserId(req) ?? body.organizerid;
+    const { name, eventLink, description, location } = body;
+    const organizerid = getCurrentUserId(req);
+    if (!organizerid) return res.status(401).json({ message: "Please sign in" });
 
     if (typeof name !== "string" || name.trim() === "") {
       return res.status(400).json({ message: "name is required" });
     }
     if (!isObjectIdString(organizerid)) {
-      return res.status(400).json({ message: "A valid userId (the organizer) is required" });
+      return res.status(400).json({ message: "Invalid user id" });
     }
     const scheduling = validateSchedulingInput(body);
     if (!scheduling.ok) return res.status(400).json({ message: scheduling.message });
@@ -61,8 +64,9 @@ export const createEvent = async (req: Request, res: Response) => {
       location,
       status: "proposed",
       organizerid,
-      participantsid,
+      participantsid: [],
       ...scheduling.value,
+      expiresAt: guestExpiry(req),
     });
     await Events.save();
     res.status(201).json(Events);

@@ -2,13 +2,13 @@ import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
 import morgan from "morgan";
-import session from "express-session";
 import { ensureDbConnection } from "./configuration/db";
 
 import userRoutes from "./routes/userRoute";
 import eventRoutes from "./routes/eventRoute";
 import eventtimeRoute from "./routes/eventtimeRoute";
 import authRoutes from "./routes/auth";
+import { attachUser, requireAuth } from "./auth/session";
 
 // Builds and exports the Express app WITHOUT listening on a port.
 // - Local development: server.ts imports it, connects to MongoDB and listens.
@@ -17,11 +17,8 @@ import authRoutes from "./routes/auth";
 dotenv.config();
 const app = express();
 
-const isProduction =
-  process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
-
 // Behind Vercel's (or any) reverse proxy: trust X-Forwarded-Proto so that
-// `secure` session cookies are issued over HTTPS.
+// `secure` session cookies are issued over HTTPS (see auth/session.ts).
 app.set("trust proxy", 1);
 
 // CORS: comma-separated list of allowed origins. In production the Angular app
@@ -37,20 +34,9 @@ app.use(cors({
   credentials: true
 }));
 
-// Session (must come AFTER CORS)
-// NOTE: the default in-memory store is not shared between serverless instances
-// and is lost on cold starts; replace it with a persistent store later.
-app.use(session({
-  secret: process.env.SESSION_SECRET || 'defaultsecret',
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    secure: isProduction, // HTTPS only in production
-    httpOnly: true,
-    sameSite: "lax", // frontend and API are same-origin in production
-    maxAge: 24 * 60 * 60 * 1000
-  }
-}));
+// Who is calling? Reads the signed session cookie (auth/session.ts) into req.auth.
+// There is no server-side session store, which suits serverless hosting.
+app.use("/api", attachUser);
 
 // Middleware
 app.use(express.json());
@@ -58,13 +44,13 @@ app.use(morgan("dev"));
 
 // Database connection: wait for the cached connection before any route that
 // may query MongoDB. Unknown routes still get a fast JSON 404 below.
-app.use(["/api/users", "/api/events", "/api/eventtimes", "/auth"], ensureDbConnection);
+app.use(["/api/auth", "/api/users", "/api/events", "/api/eventtimes"], ensureDbConnection);
 
-// Routes
-app.use("/api/users", userRoutes);
-app.use("/api/events", eventRoutes);
-app.use("/api/eventtimes", eventtimeRoute);
-app.use("/auth", authRoutes);
+// Routes. Signing in (and the demo) is open; everything else needs a session.
+app.use("/api/auth", authRoutes);
+app.use("/api/users", requireAuth, userRoutes);
+app.use("/api/events", requireAuth, eventRoutes);
+app.use("/api/eventtimes", requireAuth, eventtimeRoute);
 
 app.get("/test", (req, res) => {
   res.status(200).send("It works!");
@@ -78,6 +64,7 @@ app.get("/", (req, res) => {
       users: "/api/users",
       events: "/api/events",
       eventtime: "/api/eventtimes",
+      auth: "/api/auth",
     },
   });
 });

@@ -55,12 +55,18 @@ describe('Availability Controller', () => {
     MockedUser.exists = jest.fn().mockResolvedValue({ _id: ALICE });
   });
 
+  /** Acts as if `attachUser` found a valid session cookie for this user. */
+  const signIn = (userId: string) => {
+    req.auth = { userId, isGuest: false, expiresAt: new Date(Date.now() + 60 * 60 * 1000) };
+  };
+
   describe('saveAvailability (PUT /:id/availability)', () => {
     it('upserts the availability in slot order and adds the user as participant', async () => {
       MockedEvent.findById.mockResolvedValue(makeEvent());
       const saved = { _id: 'av1', eventId: EVENT_ID, userId: ALICE, optimal: [SLOTS[0], SLOTS[2]], couldWork: [SLOTS[1]] };
       MockedAvailability.findOneAndUpdate.mockResolvedValue(saved);
-      req.body = { userId: ALICE, optimal: [SLOTS[2], SLOTS[0]], couldWork: [SLOTS[1]] };
+      signIn(ALICE);
+      req.body = { optimal: [SLOTS[2], SLOTS[0]], couldWork: [SLOTS[1]] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -81,7 +87,8 @@ describe('Availability Controller', () => {
     it('accepts empty lists (clearing availability)', async () => {
       MockedEvent.findById.mockResolvedValue(makeEvent());
       MockedAvailability.findOneAndUpdate.mockResolvedValue({});
-      req.body = { userId: ALICE, optimal: [], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: [], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -96,7 +103,8 @@ describe('Availability Controller', () => {
     it('does not add the organizer as a participant', async () => {
       MockedEvent.findById.mockResolvedValue(makeEvent());
       MockedAvailability.findOneAndUpdate.mockResolvedValue({});
-      req.body = { userId: ORGANIZER, optimal: [SLOTS[0]], couldWork: [] };
+      signIn(ORGANIZER);
+      req.body = { optimal: [SLOTS[0]], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -107,7 +115,8 @@ describe('Availability Controller', () => {
     it('does not re-add an already listed participant (populated or not)', async () => {
       MockedEvent.findById.mockResolvedValue(makeEvent({ participantsid: [{ _id: ALICE }, BOB] }));
       MockedAvailability.findOneAndUpdate.mockResolvedValue({});
-      req.body = { userId: ALICE, optimal: [], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: [], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -117,7 +126,7 @@ describe('Availability Controller', () => {
     it('reads the user from the query string when not in the body', async () => {
       MockedEvent.findById.mockResolvedValue(makeEvent());
       MockedAvailability.findOneAndUpdate.mockResolvedValue({});
-      req.query = { userId: ALICE };
+      signIn(ALICE);
       req.body = { optimal: [SLOTS[0]], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
@@ -131,7 +140,8 @@ describe('Availability Controller', () => {
 
     it('rejects an unknown slot key with 400', async () => {
       MockedEvent.findById.mockResolvedValue(makeEvent());
-      req.body = { userId: ALICE, optimal: ['2026-12-10T08:30'], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: ['2026-12-10T08:30'], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -142,7 +152,8 @@ describe('Availability Controller', () => {
 
     it('rejects a key present in both lists with 400', async () => {
       MockedEvent.findById.mockResolvedValue(makeEvent());
-      req.body = { userId: ALICE, optimal: [SLOTS[1]], couldWork: [SLOTS[1]] };
+      signIn(ALICE);
+      req.body = { optimal: [SLOTS[1]], couldWork: [SLOTS[1]] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -159,7 +170,8 @@ describe('Availability Controller', () => {
         eventtimeid: 'time1',
         participantsid: [],
       });
-      req.body = { userId: ALICE, optimal: [SLOTS[0]], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: [SLOTS[0]], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -168,7 +180,8 @@ describe('Availability Controller', () => {
 
     it('returns 400 for an invalid event id without touching the database', async () => {
       req.params = { id: 'not-an-id' };
-      req.body = { userId: ALICE, optimal: [], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: [], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -177,13 +190,14 @@ describe('Availability Controller', () => {
       expect(MockedEvent.findById).not.toHaveBeenCalled();
     });
 
-    it('returns 400 when userId is missing or invalid', async () => {
+    it('returns 401 when not signed in and 400 for an invalid user id', async () => {
       req.body = { optimal: [], couldWork: [] };
       await controller.saveAvailability(req as Request, res as Response);
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(res.json).toHaveBeenCalledWith({ message: 'userId is required' });
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ message: 'Please sign in' });
 
-      req.body = { userId: 'abc', optimal: [], couldWork: [] };
+      signIn('abc');
+      req.body = { optimal: [], couldWork: [] };
       await controller.saveAvailability(req as Request, res as Response);
       expect(res.json).toHaveBeenLastCalledWith({ message: 'Invalid userId' });
       expect(MockedEvent.findById).not.toHaveBeenCalled();
@@ -191,7 +205,8 @@ describe('Availability Controller', () => {
 
     it('returns 404 when the event does not exist', async () => {
       MockedEvent.findById.mockResolvedValue(null);
-      req.body = { userId: ALICE, optimal: [], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: [], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -202,7 +217,8 @@ describe('Availability Controller', () => {
     it('returns 404 when the user does not exist', async () => {
       MockedEvent.findById.mockResolvedValue(makeEvent());
       MockedUser.exists.mockResolvedValue(null);
-      req.body = { userId: ALICE, optimal: [], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: [], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -215,7 +231,8 @@ describe('Availability Controller', () => {
       MockedEvent.findById.mockResolvedValue(makeEvent());
       const dup = Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
       MockedAvailability.findOneAndUpdate.mockRejectedValueOnce(dup).mockResolvedValueOnce({ ok: 1 });
-      req.body = { userId: ALICE, optimal: [], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: [], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -225,7 +242,8 @@ describe('Availability Controller', () => {
 
     it('returns 500 on database errors', async () => {
       MockedEvent.findById.mockRejectedValue(new Error('Database error'));
-      req.body = { userId: ALICE, optimal: [], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: [], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -235,7 +253,8 @@ describe('Availability Controller', () => {
 
     it('returns 400 on Mongoose cast/validation errors', async () => {
       MockedEvent.findById.mockRejectedValue(Object.assign(new Error('Cast to ObjectId failed'), { name: 'CastError' }));
-      req.body = { userId: ALICE, optimal: [], couldWork: [] };
+      signIn(ALICE);
+      req.body = { optimal: [], couldWork: [] };
 
       await controller.saveAvailability(req as Request, res as Response);
 
@@ -338,8 +357,9 @@ describe('Availability Controller', () => {
   });
 
   describe('confirmTime (POST /:id/confirm)', () => {
+    beforeEach(() => signIn(ORGANIZER));
+
     const body = {
-      userId: ORGANIZER,
       slot: SLOTS[2],
       startAt: '2026-12-11T17:00:00.000Z',
       endAt: '2026-12-11T17:30:00.000Z',
@@ -386,7 +406,8 @@ describe('Availability Controller', () => {
     it('returns 403 when the user is not the organizer', async () => {
       const doc = eventDoc();
       MockedEvent.findById.mockResolvedValue(doc);
-      req.body = { ...body, userId: ALICE };
+      signIn(ALICE);
+      req.body = { ...body };
 
       await controller.confirmTime(req as Request, res as Response);
 
@@ -436,18 +457,20 @@ describe('Availability Controller', () => {
       expect(MockedEventtime.create).not.toHaveBeenCalled();
     });
 
-    it('returns 400 for invalid ids, 400 without a user, 404 for a missing event', async () => {
+    it('returns 400 for invalid ids, 401 without a user, 404 for a missing event', async () => {
       req.params = { id: 'bad' };
       req.body = body;
       await controller.confirmTime(req as Request, res as Response);
       expect(res.status).toHaveBeenLastCalledWith(400);
 
       req.params = { id: EVENT_ID };
-      req.body = { ...body, userId: undefined };
+      req.auth = undefined; // not signed in
+      req.body = { ...body };
       await controller.confirmTime(req as Request, res as Response);
-      expect(res.status).toHaveBeenLastCalledWith(400);
-      expect(res.json).toHaveBeenLastCalledWith({ message: 'userId is required' });
+      expect(res.status).toHaveBeenLastCalledWith(401);
+      expect(res.json).toHaveBeenLastCalledWith({ message: 'Please sign in' });
 
+      signIn(ORGANIZER);
       req.body = body;
       MockedEvent.findById.mockResolvedValue(null);
       await controller.confirmTime(req as Request, res as Response);
@@ -471,6 +494,12 @@ describe('Availability Controller', () => {
   describe('routing', () => {
     const app = express();
     app.use(express.json());
+    // Stand-in for attachUser: the real cookie check has its own tests (session.test.ts).
+    app.use((req, _res, next) => {
+      const userId = req.header('x-test-user');
+      if (userId) req.auth = { userId, isGuest: false, expiresAt: new Date(Date.now() + 3600_000) };
+      next();
+    });
     app.use('/api/events', eventRoutes);
 
     it('GET /:id/availability reaches the availability handler, not GET /:id', async () => {
@@ -490,7 +519,8 @@ describe('Availability Controller', () => {
 
       const response = await request(app)
         .put(`/api/events/${EVENT_ID}/availability`)
-        .send({ userId: ALICE, optimal: [SLOTS[0]], couldWork: [] });
+        .set('x-test-user', ALICE)
+        .send({ optimal: [SLOTS[0]], couldWork: [] });
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ optimal: [SLOTS[0]], couldWork: [] });
@@ -501,7 +531,8 @@ describe('Availability Controller', () => {
 
       const response = await request(app)
         .post(`/api/events/${EVENT_ID}/confirm`)
-        .send({ userId: ALICE, slot: SLOTS[0], startAt: '2026-12-10T17:00:00Z', endAt: '2026-12-10T17:30:00Z' });
+        .set('x-test-user', ALICE)
+        .send({ slot: SLOTS[0], startAt: '2026-12-10T17:00:00Z', endAt: '2026-12-10T17:30:00Z' });
 
       expect(response.status).toBe(403);
     });

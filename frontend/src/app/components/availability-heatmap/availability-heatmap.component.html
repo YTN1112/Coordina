@@ -1,0 +1,88 @@
+<div class="legend">
+  <span class="scale">
+    <span>0/{{ total() }}</span>
+    <span class="bar"></span>
+    <span>{{ total() }}/{{ total() }} available</span>
+  </span>
+  <span><span class="key best">★</span>Best time</span>
+  @if (confirmed()) {
+    <span><span class="key confirmed"></span>Confirmed</span>
+  }
+  @if (selectable() && selected() !== confirmed()) {
+    <span><span class="key selected"></span>Selected</span>
+  }
+</div>
+
+<div class="wrap" #wrap>
+  <div class="slot-grid-scroll">
+    <div class="slot-grid" [style.--cols]="days().length" [style.--cell-h.px]="cellHeight()">
+      <div class="slot-grid__corner"></div>
+      <div class="slot-grid__days">
+        @for (day of days(); track day.date) {
+          <div class="slot-grid__day"><b>{{ day.weekday }}</b>{{ day.label }}</div>
+        }
+      </div>
+
+      <div class="slot-grid__times" aria-hidden="true">
+        @for (t of times(); track t.minutes; let last = $last) {
+          <div class="slot-grid__time">
+            @if (t.label) {
+              <span>{{ t.label }}</span>
+            }
+            @if (last) {
+              <span class="end">{{ endLabel() }}</span>
+            }
+          </div>
+        }
+      </div>
+
+      <div
+        class="slot-grid__cells heat"
+        [class.selectable]="selectable()"
+        aria-label="Group availability heatmap. Hover or tap a slot to see who is free."
+        (pointerover)="onPointerOver($event)"
+        (pointerleave)="onPointerLeave($event)"
+        (click)="onClick($event)"
+      >
+        @for (cell of cells(); track cell.key) {
+          <div
+            class="slot-grid__cell"
+            [attr.data-key]="cell.key"
+            [style.--heat]="cell.heat"
+            [class.first-col]="cell.col === 0"
+            [class.first-row]="cell.row === 0"
+            [class.hour]="times()[cell.row].isHour"
+            [class.best]="cell.best"
+            [class.focused]="tooltip()?.key === cell.key"
+            [class.selected]="selected() === cell.key"
+            [class.confirmed]="confirmed() === cell.key"
+          ></div>
+        }
+      </div>
+    </div>
+  </div>
+
+  @if (detail(); as d) {
+    <div class="heat-tip" role="status" [style.left.px]="d.left" [style.top.px]="d.top">
+      <div class="tip-title">{{ d.label }}</div>
+      <div class="tip-count">
+        {{ d.count }} of {{ total() }} available
+        @if (d.best) {
+          <span class="tip-best">★ Best</span>
+        }
+      </div>
+      @if (d.optimal.length) {
+        <div class="tip-row"><span class="dot optimal"></span><b>Optimal:</b> {{ d.optimal.join(', ') }}</div>
+      }
+      @if (d.couldWork.length) {
+        <div class="tip-row"><span class="dot couldWork"></span><b>Could work:</b> {{ d.couldWork.join(', ') }}</div>
+      }
+      @if (d.unavailable.length) {
+        <div class="tip-row muted"><span class="dot"></span><b>Unavailable:</b> {{ d.unavailable.join(', ') }}</div>
+      }
+      @if (!total()) {
+        <div class="tip-row muted">No one has added availability yet.</div>
+      }
+    </div>
+  }
+</div>

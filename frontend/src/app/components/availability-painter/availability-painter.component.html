@@ -1,0 +1,75 @@
+<div class="toolbar">
+  <div class="modes" role="radiogroup" aria-label="Paint mode">
+    @for (m of modes; track m.value) {
+      <button
+        type="button"
+        role="radio"
+        class="mode"
+        [class.active]="mode() === m.value"
+        [attr.aria-checked]="mode() === m.value"
+        [disabled]="disabled()"
+        (click)="mode.set(m.value)"
+      >
+        <span class="swatch" [class]="m.value"></span>{{ m.label }}
+      </button>
+    }
+  </div>
+</div>
+
+<div class="slot-grid-scroll">
+  <div class="slot-grid" [style.--cols]="days().length" [style.--cell-h.px]="cellHeight()">
+    <div class="slot-grid__corner"></div>
+    <div class="slot-grid__days">
+      @for (day of days(); track day.date) {
+        <div class="slot-grid__day"><b>{{ day.weekday }}</b>{{ day.label }}</div>
+      }
+    </div>
+
+    <div class="slot-grid__times" aria-hidden="true">
+      @for (t of times(); track t.minutes; let last = $last) {
+        <div class="slot-grid__time">
+          @if (t.label) {
+            <span>{{ t.label }}</span>
+          }
+          @if (last) {
+            <span class="end">{{ endLabel() }}</span>
+          }
+        </div>
+      }
+    </div>
+
+    <div
+      #paintArea
+      class="slot-grid__cells paint"
+      [class.is-disabled]="disabled()"
+      [class.is-painting]="painting()"
+      role="application"
+      aria-label="Your availability. Press and drag to paint slots."
+      (pointerdown)="onPointerDown($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerEnd($event)"
+      (pointercancel)="onPointerEnd($event)"
+      (lostpointercapture)="onPointerEnd($event)"
+    >
+      @for (cell of cells(); track cell.key) {
+        <div
+          class="slot-grid__cell"
+          [class.first-col]="cell.col === 0"
+          [class.first-row]="cell.row === 0"
+          [class.hour]="times()[cell.row].isHour"
+          [class.optimal]="selection()[cell.key] === 'optimal'"
+          [class.couldWork]="selection()[cell.key] === 'couldWork'"
+        ></div>
+      }
+    </div>
+  </div>
+</div>
+
+<p class="totals">
+  @if (totals().any) {
+    <span><span class="swatch optimal"></span>{{ totals().optimal }} h optimal</span>
+    <span><span class="swatch couldWork"></span>{{ totals().couldWork }} h could work</span>
+  } @else {
+    Nothing painted yet. Press and drag on the grid; start on a painted slot to erase it.
+  }
+</p>

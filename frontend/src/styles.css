@@ -1,1 +1,145 @@
 /* You can add global styles to this file, and also import other style files */
+
+:root {
+  --c-primary: #2563eb;
+  --c-primary-dark: #1d4ed8;
+  --c-primary-soft: #eef2ff;
+  --c-text: #111827;
+  --c-body: #374151;
+  --c-muted: #6b7280;
+  --c-border: #e5e7eb;
+  --c-line: #d1d5db;
+  --c-surface: #f9fafb;
+  --c-success: #16a34a;
+  --c-danger: #dc2626;
+
+  /* Availability levels */
+  --c-optimal: #22c55e;
+  --c-optimal-dark: #15803d;
+  --c-could: #facc15;
+  --c-could-dark: #a16207;
+  /* Heatmap base colour as an RGB triple, used with a computed alpha */
+  --c-heat-rgb: 22, 163, 74;
+}
+
+/* ---------- Shared card used by the event pages ---------- */
+.c-card {
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 6px 25px rgba(0, 0, 0, 0.08);
+  padding: 28px;
+  font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+}
+.c-card h3 {
+  color: var(--c-primary);
+  font-weight: 600;
+  font-size: 1.05rem;
+  margin: 0 0 4px;
+}
+.c-hint {
+  color: var(--c-muted);
+  font-size: 0.85rem;
+  margin: 0 0 14px;
+}
+@media (max-width: 576px) {
+  .c-card {
+    padding: 18px 14px;
+    border-radius: 12px;
+  }
+}
+
+/* "Finding a time" label on proposed events */
+.c-badge-finding {
+  display: inline-block;
+  background: #fef9c3;
+  color: #854d0e;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/* ---------- Slot grid layout shared by the painter and the heatmap ---------- */
+.slot-grid-scroll {
+  overflow-x: auto;
+  padding: 0.5rem 0;
+}
+.slot-grid {
+  --label-w: 3.5rem;
+  display: grid;
+  grid-template-columns: var(--label-w) minmax(0, 1fr);
+  min-width: calc(var(--label-w) + var(--cols) * 2.6rem);
+  font-size: 0.75rem;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.slot-grid__corner,
+.slot-grid__times {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #fff;
+}
+.slot-grid__days,
+.slot-grid__cells {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(2.6rem, 1fr));
+}
+.slot-grid__day {
+  text-align: center;
+  padding-bottom: 6px;
+  line-height: 1.2;
+  color: var(--c-muted);
+}
+.slot-grid__day b {
+  display: block;
+  color: var(--c-text);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+.slot-grid__times {
+  display: grid;
+  grid-auto-rows: var(--cell-h);
+}
+.slot-grid__time {
+  position: relative;
+}
+.slot-grid__time span {
+  position: absolute;
+  right: 6px;
+  top: 0;
+  transform: translateY(-50%);
+  color: var(--c-muted);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+.slot-grid__time span.end {
+  top: 100%;
+}
+.slot-grid__cells {
+  grid-auto-rows: var(--cell-h);
+  border: 1px solid var(--c-line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fff;
+}
+.slot-grid__cell {
+  position: relative;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-left: 1px solid var(--c-border);
+  border-top: 1px dashed var(--c-border);
+  background-color: transparent;
+}
+.slot-grid__cell.first-col {
+  border-left: 0;
+}
+.slot-grid__cell.hour {
+  border-top: 1px solid var(--c-line);
+}
+.slot-grid__cell.first-row {
+  border-top: 0;
+}

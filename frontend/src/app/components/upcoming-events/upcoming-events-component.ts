@@ -4,6 +4,7 @@ import { EventService } from '../../services/event-service';
 import { Event } from '../../models/event';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
+import { formatDate, sortedDates } from '../../services/slots';
 
 
 
@@ -34,14 +35,22 @@ export class UpcomingEventsComponent implements OnInit {
     this.eventService.getEvents(userId || undefined).subscribe({
       next: (data) => {
         const now = new Date();
-        this.events = data.filter(event => {
-          const eventDate = new Date(event.eventtimeid.startAt);
-          return eventDate > now;
-        });
+        // Events without a confirmed time are still being scheduled, so they are upcoming.
+        this.events = data.filter(event =>
+          !event.eventtimeid || new Date(event.eventtimeid.startAt) > now
+        );
       },
       error: (err) => console.error('Error fetching events', err)
     });
   }
+  /** e.g. "Dec 10 – Dec 14" for an event that is still finding a time. */
+  proposedRange(event: Event): string | null {
+    const dates = event.dates?.length ? sortedDates(event.dates) : null;
+    if (!dates) return null;
+    const fmt = (d: string) => formatDate(d, { month: 'short', day: 'numeric' });
+    return dates.length > 1 ? `${fmt(dates[0])} – ${fmt(dates[dates.length - 1])}` : fmt(dates[0]);
+  }
+
   openEvent(id: string): void {
     this.router.navigate(['/event', id]);
   }

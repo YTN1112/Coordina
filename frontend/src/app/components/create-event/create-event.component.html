@@ -1,0 +1,153 @@
+<div class="page">
+  <form class="c-card" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <h2>Create an event</h2>
+    <p class="c-hint">Propose some days and a time window. Everyone marks when they are free, and you pick the best time.</p>
+
+    <!-- Details -->
+    <fieldset>
+      <legend>Details</legend>
+      <div class="mb-3">
+        <label class="form-label" for="name">Event name</label>
+        <input
+          id="name"
+          class="form-control"
+          formControlName="name"
+          placeholder="Team planning session"
+          [class.is-invalid]="form.controls.name.invalid && (form.controls.name.touched || submitted())"
+        />
+        <div class="invalid-feedback">
+          {{ form.controls.name.hasError('maxlength') ? 'Keep the name under 120 characters.' : 'Give your event a name.' }}
+        </div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="description">Description <span class="optional">(optional)</span></label>
+        <textarea id="description" class="form-control" rows="2" formControlName="description"></textarea>
+      </div>
+      <div class="row g-3">
+        <div class="col-sm-6">
+          <label class="form-label" for="location">Location <span class="optional">(optional)</span></label>
+          <input id="location" class="form-control" formControlName="location" placeholder="Room 204 or online" />
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label" for="eventLink">Meeting link <span class="optional">(optional)</span></label>
+          <input id="eventLink" class="form-control" formControlName="eventLink" placeholder="https://…" />
+        </div>
+      </div>
+    </fieldset>
+
+    <!-- Days -->
+    <fieldset>
+      <legend>Which days?</legend>
+      <p class="c-hint">Click days to select them, or drag across several. Up to {{ maxDates }} days.</p>
+      <div class="days">
+        <div class="calendar">
+          <div class="cal-head">
+            <button type="button" class="nav" (click)="shiftMonth(-1)" [disabled]="!canGoBack()" aria-label="Previous month">‹</button>
+            <span>{{ monthLabel() }}</span>
+            <button type="button" class="nav" (click)="shiftMonth(1)" aria-label="Next month">›</button>
+          </div>
+          <div class="cal-grid" aria-hidden="true">
+            @for (w of weekdays; track $index) {
+              <span class="dow">{{ w }}</span>
+            }
+          </div>
+          <div
+            class="cal-grid cal-days"
+            (pointerdown)="onCalendarPointerDown($event)"
+            (pointermove)="onCalendarPointerMove($event)"
+            (pointerup)="onCalendarPointerUp($event)"
+            (pointercancel)="onCalendarPointerUp($event)"
+          >
+            @for (week of weeks(); track $index) {
+              @for (d of week; track d.iso) {
+                <button
+                  type="button"
+                  class="day"
+                  [attr.data-iso]="d.iso"
+                  [class.out]="!d.inMonth"
+                  [class.today]="d.today"
+                  [class.on]="isSelected(d.iso)"
+                  [disabled]="d.past"
+                  [attr.aria-pressed]="isSelected(d.iso)"
+                  [attr.aria-label]="chipLabel(d.iso)"
+                  (click)="onDayKeyboardClick($event, d.iso)"
+                >{{ d.day }}</button>
+              }
+            }
+          </div>
+        </div>
+
+        <div class="picked">
+          <div class="picked-head">{{ dates().length }} / {{ maxDates }} days selected</div>
+          @if (dates().length) {
+            <div class="chips">
+              @for (d of dates(); track d) {
+                <span class="chip">
+                  {{ chipLabel(d) }}
+                  <button type="button" (click)="removeDate(d)" [attr.aria-label]="'Remove ' + chipLabel(d)">×</button>
+                </span>
+              }
+            </div>
+          } @else {
+            <p class="c-hint mb-0">No days yet.</p>
+          }
+          @if (limitHit()) {
+            <div class="text-warning-emphasis small mt-2">You can propose at most {{ maxDates }} days.</div>
+          }
+          @if (submitted() && datesError(); as message) {
+            <div class="text-danger small mt-2">{{ message }}</div>
+          }
+        </div>
+      </div>
+    </fieldset>
+
+    <!-- Times -->
+    <fieldset>
+      <legend>What times?</legend>
+      <div class="row g-3 align-items-end">
+        <div class="col-6 col-md-4">
+          <label class="form-label" for="start">No earlier than</label>
+          <select id="start" class="form-select" formControlName="dayStartMinutes" [class.is-invalid]="!!windowError()">
+            @for (o of startOptions; track o.value) {
+              <option [ngValue]="o.value">{{ o.label }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-6 col-md-4">
+          <label class="form-label" for="end">No later than</label>
+          <select id="end" class="form-select" formControlName="dayEndMinutes" [class.is-invalid]="!!windowError()">
+            @for (o of endOptions; track o.value) {
+              <option [ngValue]="o.value">{{ o.label }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-12 col-md-4">
+          <span class="form-label d-block">Slot length</span>
+          <div class="segmented" role="radiogroup" aria-label="Slot length">
+            @for (len of slotLengths; track len) {
+              <label [class.on]="form.controls.slotMinutes.value === len">
+                <input type="radio" formControlName="slotMinutes" [value]="len" />{{ len }} min
+              </label>
+            }
+          </div>
+        </div>
+      </div>
+      @if (windowError(); as message) {
+        <div class="text-danger small mt-2">{{ message }}</div>
+      } @else {
+        <p class="c-hint mt-2 mb-0">{{ slotsPerDay() }} slots per day. Times are in {{ timeZone }}.</p>
+      }
+    </fieldset>
+
+    @if (apiError(); as message) {
+      <div class="alert alert-danger" role="alert">{{ message }}</div>
+    }
+
+    <div class="actions">
+      <a routerLink="/" class="btn btn-outline-secondary">Cancel</a>
+      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+        {{ submitting() ? 'Creating…' : 'Create event' }}
+      </button>
+    </div>
+  </form>
+</div>

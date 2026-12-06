@@ -1,58 +1,168 @@
-<!-- Coordina Header -->
-<header class="coordina-header">
-  <h1 routerLink="/" class="logo">Coordina</h1>
-</header>
+<div class="page">
+  @if (loadError(); as message) {
+    <div class="alert alert-danger">{{ message }}</div>
+  }
 
-<!-- Event Detail Card -->
-<div class="event-detail">
-  <h2>{{ event.name }}</h2>
-
-  <p><strong>Date:</strong> {{ event.eventtimeid.startAt | date:'mediumDate' }}</p>
-  <p><strong>Link:</strong> <a [href]="event.eventLink" target="_blank">{{ event.eventLink }}</a></p>
-  <p class="time">
-    <strong>Time:</strong>
-    {{ event.eventtimeid.startAt | date:'shortTime':'UTC' }}
-    – {{ event.eventtimeid.endAt | date:'shortTime':'UTC' }}
-  </p>
-
-  <!-- 🧑‍💼 Organizer Card -->
-  <div class="organizer-section">
-    <h4>Organizer</h4>
-    <div class="organizer-card">
-      <div class="avatar">{{ event.organizerid.name.charAt(0).toUpperCase() }}</div>
-      <div class="info">
-        <strong>{{ event.organizerid.name }}</strong><br />
-        <span class="email">{{ event.organizerid.userEmail }}</span><br />
-        <span class="role">({{ event.organizerid.role }})</span>
+  @if (event(); as e) {
+    <!-- Event details -->
+    <section class="c-card details">
+      <div class="title-row">
+        <h2>{{ e.name }}</h2>
+        @if (isScheduled()) {
+          <span class="status scheduled">Scheduled</span>
+        } @else if (schedule()) {
+          <span class="c-badge-finding">Finding a time</span>
+        }
       </div>
-    </div>
-  </div>
 
-  <!-- 👥 Participants Section -->
-  <div class="participants">
-    <h4>Participants</h4>
-
-    <div *ngIf="!event.participantsid || event.participantsid.length === 0" class="no-participants">
-      No participants yet.
-    </div>
-
-    <div class="participant-grid">
-      <div class="participant-card" *ngFor="let p of event.participantsid">
-        <div class="avatar">
-          {{ p.name.charAt(0).toUpperCase() }}
+      @if (confirmedTime(); as t) {
+        <div class="confirmed">
+          <div class="label">{{ schedule() ? 'Confirmed time' : 'When' }}</div>
+          <div class="date">{{ t.date }}</div>
+          <div class="time">{{ t.time }} <span class="tz">{{ t.timeZone }}</span></div>
         </div>
-        <div class="info">
-          <strong>{{ p.name }}</strong><br />
-          <span class="email">{{ p.userEmail }}</span><br />
-          <span class="role">({{ p.role }})</span>
+      } @else if (proposal(); as p) {
+        <p class="proposal">
+          <strong>Proposed:</strong> {{ p.range }} ({{ p.days }} {{ p.days === 1 ? 'day' : 'days' }}),
+          {{ p.window }}, in {{ p.slotMinutes }}-minute slots.
+        </p>
+      }
+
+      @if (e.description) {
+        <p>{{ e.description }}</p>
+      }
+      @if (e.location) {
+        <p><strong>Location:</strong> {{ e.location }}</p>
+      }
+      @if (e.eventLink) {
+        <p><strong>Link:</strong> <a [href]="e.eventLink" target="_blank" rel="noopener">{{ e.eventLink }}</a></p>
+      }
+
+      <div class="people">
+        <div>
+          <h4>Organizer</h4>
+          @if (e.organizerid; as org) {
+            <div class="person">
+              <div class="avatar">{{ initial(org.name) }}</div>
+              <div class="info">
+                <strong>{{ org.name }}</strong>
+                <span class="email">{{ org.userEmail }}</span>
+              </div>
+            </div>
+          }
+        </div>
+        <div>
+          <h4>Participants</h4>
+          @if (!e.participantsid.length) {
+            <div class="no-participants">No participants yet.</div>
+          }
+          @for (p of e.participantsid; track $index) {
+            <div class="person">
+              <div class="avatar participant">{{ initial(p.name) }}</div>
+              <div class="info">
+                <strong>{{ p.name }}</strong>
+                <span class="email">{{ p.userEmail }}</span>
+              </div>
+            </div>
+          }
         </div>
       </div>
-    </div>
-  </div>
+    </section>
 
-    <button
-    [routerLink] ="getBackRoute()"
-    class="back-btn">
-    Back to Events
-  </button>
+    <!-- Scheduling -->
+    @if (schedule(); as s) {
+      @if (availabilityError(); as message) {
+        <div class="alert alert-warning d-flex justify-content-between align-items-center">
+          <span>{{ message }}</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="loadAvailability()">Retry</button>
+        </div>
+      }
+      @if (proposal()?.differsFromBrowser) {
+        <p class="tz-note">All times are in the event's timezone, {{ s.timezone }}.</p>
+      }
+
+      <div class="scheduler" [class.single]="isScheduled()">
+        @if (!isScheduled()) {
+          <section class="c-card">
+            <div class="panel-head">
+              <h3>Your availability</h3>
+              <span class="save" [class]="saveState()" aria-live="polite">
+                @switch (saveState()) {
+                  @case ('pending') { Unsaved changes }
+                  @case ('saving') { Saving… }
+                  @case ('saved') { ✓ Saved }
+                  @case ('error') {
+                    {{ saveError() }}
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="retrySave()">Retry</button>
+                  }
+                }
+              </span>
+            </div>
+            <p class="c-hint">Pick a mode, then press and drag across the times that suit you. Changes save automatically.</p>
+            <app-availability-painter
+              [layout]="s"
+              [(selection)]="mySelection"
+              [disabled]="!availability()"
+              (committed)="onPainted($event)"
+            />
+          </section>
+        }
+
+        <section class="c-card">
+          <div class="panel-head">
+            <h3>Group availability</h3>
+            <button type="button" class="btn btn-link btn-sm p-0" (click)="refreshGroup()">Refresh</button>
+          </div>
+          <p class="c-hint">
+            {{ group().totalResponders }} {{ group().totalResponders === 1 ? 'person has' : 'people have' }} responded.
+            Hover or tap a slot to see who is free{{ canPick() ? ', and click to choose it' : '' }}.
+          </p>
+          <app-availability-heatmap
+            [layout]="s"
+            [group]="group()"
+            [responses]="responses()"
+            [selectable]="canPick()"
+            [selected]="selectedSlot()"
+            (selectedChange)="pickedSlot.set($event)"
+            [confirmed]="confirmedSlot()"
+          />
+
+          @if (canPick() && isScheduled() && !pickedSlot()) {
+            <p class="c-hint mt-3 mb-0">Need a different time? Click another slot to move the event.</p>
+          } @else if (canPick() && selectedSlot()) {
+            <div class="confirm-bar">
+              <div class="pick">
+                <div class="label">{{ isScheduled() ? 'Move the event to' : 'Selected time' }}</div>
+                <div class="when">{{ selectedLabel() }}</div>
+                <div class="count">{{ selectedCount() }} of {{ group().totalResponders }} can attend</div>
+              </div>
+              <label class="length">
+                Length
+                <select class="form-select form-select-sm" #len (change)="pickDuration(len.value)">
+                  @for (o of durationOptions(); track o.value) {
+                    <option [value]="o.value" [selected]="o.value === duration()">{{ o.label }}</option>
+                  }
+                </select>
+              </label>
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="confirming() || selectionIsConfirmed()"
+                (click)="confirmTime()"
+              >
+                {{ confirming() ? 'Confirming…' : isScheduled() ? 'Change to this time' : 'Confirm this time' }}
+              </button>
+              @if (confirmError(); as message) {
+                <div class="text-danger small w-100">{{ message }}</div>
+              }
+            </div>
+          } @else if (canPick() && !isScheduled()) {
+            <p class="c-hint mt-3 mb-0">Once people respond, the best time is highlighted here for you to confirm.</p>
+          }
+        </section>
+      </div>
+    }
+
+    <button [routerLink]="getBackRoute()" class="back-btn">Back to Events</button>
+  }
 </div>

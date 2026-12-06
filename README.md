@@ -2,9 +2,9 @@
 
 Coordina is a group scheduling app: an organizer proposes a few days and a time window, everyone paints when they are free, and the overlap shows the best time to meet.
 
-**Live demo:** https://&lt;your-app&gt;.vercel.app <!-- TODO: replace with the real Vercel URL -->
+**Live demo:** https://coordina-livid.vercel.app (click **Try the demo**, no sign-up needed)
 
-![Coordina demo](docs/demo.gif) <!-- TODO: record a short GIF (create event → paint availability → heatmap → confirm) and save it as docs/demo.gif -->
+<!-- TODO: record a short GIF (create event → paint availability → heatmap → confirm), save it as docs/demo.gif, then add: ![Coordina demo](docs/demo.gif) -->
 
 ## What it does
 
@@ -172,15 +172,19 @@ Vercel deploys from a Git repository. Make sure this repository (your fork) is o
 - `https://<your-app>.vercel.app/api/events` should answer JSON. A `503 {"error":"Database unavailable"}` means `MONGO_URI` is wrong or Atlas network access is not open. Check **Vercel → your project → Logs** for the exact error.
 - `https://<your-app>.vercel.app/` should show the Angular app, and reloading a deep link such as `/upcoming-events` should still work.
 
-### 5. Allow Microsoft sign-in on the new URL
+### 5. Turn on Microsoft sign-in (optional)
 
-Most pages require a Microsoft sign-in. Microsoft only redirects back to URLs registered on the app registration, so the Vercel URL must be added there:
+**Try the demo** works without this step. To also let people sign in with a Microsoft account:
 
-1. In the Azure portal open **Microsoft Entra ID → App registrations →** the app whose client ID is in `frontend/src/environments/environment.prod.ts`.
-2. Open **Authentication → Single-page application → Add URI** and add `https://<your-app>.vercel.app` (no trailing slash).
-3. Save. No redeploy is needed.
+1. In the Azure portal open **Microsoft Entra ID → App registrations → New registration**.
+   - **Supported account types:** *Accounts in any organizational directory and personal Microsoft accounts*, so anyone with a Microsoft account can sign in.
+   - **Redirect URI:** platform **Single-page application (SPA)**, value `https://<your-app>.vercel.app` (no trailing slash).
+   - After creating it, open **Authentication** and add a second SPA redirect URI, `http://localhost:4200`, for local development.
+2. Copy the **Application (client) ID** from the app's Overview page. It is public, not a secret.
+3. Put it in both files in `frontend/src/environments/` (`clientId`), set `authority` to `https://login.microsoftonline.com/common`, then commit and push.
+4. In **Vercel → your project → Settings → Environment Variables** add `CLIENT_ID` (the same ID) and `AUTHORITY` (`https://login.microsoftonline.com/common`), then redeploy. The backend uses `CLIENT_ID` to check that each Microsoft ID token was issued for this app. Without it, `/api/auth/microsoft` answers 503.
 
-If you do not have access to that app registration, create your own (**App registrations → New registration**, platform **Single-page application**, redirect URI `https://<your-app>.vercel.app`, and add `http://localhost:4200` for local development), then put its client ID and authority in both files in `frontend/src/environments/` and push.
+To limit sign-in to one organization instead, choose *Accounts in this organizational directory only* and use `https://login.microsoftonline.com/<tenant-id>` as the authority in both places.
 
 ### 6. Updates
 

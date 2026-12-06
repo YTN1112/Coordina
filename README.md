@@ -4,26 +4,34 @@ Coordina is a group scheduling app: an organizer proposes a few days and a time 
 
 **Live demo:** https://coordina-livid.vercel.app (click **Try the demo**, no sign-up needed)
 
-<!-- TODO: record a short GIF (create event → paint availability → heatmap → confirm), save it as docs/demo.gif, then add: ![Coordina demo](docs/demo.gif) -->
+![Coordina demo: start the demo, copy the invite link, paint availability, see the best time, confirm it](docs/demo.gif)
 
 ## What it does
 
 Coordina works like when2meet:
 
 1. **Create an event.** The organizer picks candidate days, a daily time window and a slot length (15, 30 or 60 minutes). The timezone comes from the browser.
-2. **Paint your availability.** Each participant presses and drags over a grid to mark slots as **Optimal** (works best for me, green) or **Could work** (I can make it if needed, yellow). It works with a mouse or a touch screen.
-3. **See the group heatmap.** Every slot is shaded by how many people can attend. Hovering or tapping a slot shows who is free, split by level.
-4. **Best time highlighted.** Slots are ranked by how many people can attend, then by how many marked them Optimal. The top slots are highlighted.
-5. **Organizer confirms.** The organizer confirms a slot. The event becomes *scheduled* and the confirmed time is shown to everyone.
+2. **Share the invite link.** Anyone with the link can answer, with a Microsoft account or as a guest under their name. After signing in they land back on the event.
+3. **Paint your availability.** Each participant presses and drags over a grid to mark slots as **Optimal** (works best for me, green) or **Could work** (I can make it if needed, yellow). It works with a mouse or a touch screen.
+4. **See the group heatmap.** Every slot is shaded by how many people can attend. Hovering or tapping a slot shows who is free, split by level.
+5. **Best time highlighted.** Slots are ranked by how many people can attend, then by how many marked them Optimal. The top slots are highlighted.
+6. **Organizer confirms.** The organizer confirms a slot. The event becomes *scheduled* and the confirmed time is shown to everyone.
 
-Sign-in uses Microsoft accounts (Microsoft Entra ID).
+### Ways in
+
+| | How | What happens to the data |
+|---|---|---|
+| **Microsoft account** | Sign in with any personal, work or school Microsoft account | Kept |
+| **Guest (invite link)** | Type your name on an invite link | Your answers are kept with the event; guests cannot create events |
+| **Try the demo** | One click, no sign-up | A private sandbox with five teammates' availability already filled in, deleted after 24 hours |
 
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | Angular 20 (standalone components), TypeScript, MSAL Angular (Microsoft sign-in) |
+| Frontend | Angular 20 (standalone components, signals), TypeScript, MSAL Angular (Microsoft sign-in) |
 | Backend | Node.js, Express 5, TypeScript, Mongoose 8 |
+| Auth | Signed httpOnly session cookies (HMAC-SHA256); Microsoft ID tokens verified with `jose` |
 | Database | MongoDB (MongoDB Atlas free tier in production) |
 | Hosting | Vercel: Angular build on the CDN, Express API as one Vercel Function |
 | Testing | Jest, Supertest (backend) |
@@ -52,6 +60,9 @@ flowchart LR
 - The frontend calls the API with the relative URL `/api`, so in production everything is same-origin (no CORS needed).
 - `backend/server.ts` is only for local development: it connects to MongoDB and calls `app.listen`.
 - The MongoDB connection is cached across requests handled by the same function instance (see `backend/configuration/db.ts`).
+- Who you are comes only from a signed, httpOnly session cookie (`backend/auth/session.ts`). User ids sent by the browser are ignored. Microsoft sign-in sends the ID token to the backend, which checks its signature, audience and issuer before setting the cookie (`backend/auth/microsoft.ts`).
+- People on an event are returned by name only, never their email, because anyone with the link can open it.
+- Demo data has an `expiresAt` date, and MongoDB TTL indexes delete it automatically. Guest creation is capped per hour so the free database cannot be filled by a bot.
 
 ```
 .
@@ -169,7 +180,8 @@ Vercel deploys from a Git repository. Make sure this repository (your fork) is o
 ### 4. Check the deployment
 
 - `https://<your-app>.vercel.app/test` should answer `It works!` (the Express function is running).
-- `https://<your-app>.vercel.app/api/events` should answer JSON. A `503 {"error":"Database unavailable"}` means `MONGO_URI` is wrong or Atlas network access is not open. Check **Vercel → your project → Logs** for the exact error.
+- `https://<your-app>.vercel.app/api/auth/me` should answer `401 {"message":"Not signed in"}` (the API is reachable and you have no session yet).
+- Click **Try the demo** on the site. If it opens an event with a coloured heatmap, the database works. A `503 {"error":"Database unavailable"}` means `MONGO_URI` is wrong or Atlas network access is not open. Check **Vercel → your project → Logs** for the exact error.
 - `https://<your-app>.vercel.app/` should show the Angular app, and reloading a deep link such as `/upcoming-events` should still work.
 
 ### 5. Turn on Microsoft sign-in (optional)
@@ -197,12 +209,29 @@ Every push to the production branch (usually `main`) redeploys automatically. Pu
 
 ## Team & my contributions
 
-Coordina was built as a team project.
+Coordina started as a four-person university team project in fall 2025, built by Hongye Xiong ([@1HongyeXiong](https://github.com/1HongyeXiong)), Ramya Ramesh, Liam Jo and me, Tony Nguyen ([@YTN1112](https://github.com/YTN1112)). The original repository is [1HongyeXiong/Coordina](https://github.com/1HongyeXiong/Coordina); this is my fork.
 
-- **Team:** TODO: list team members (names and GitHub links) and the course or context.
-- **My role:** TODO: one sentence on your role in the team.
-- **What I built:** TODO: bullet points describing the features or parts of the code you personally wrote, with links to files or pull requests.
-- **What I would do next:** TODO: optional, two or three improvements you would make.
+**During the course** I worked on:
+
+- the MongoDB data models for users, events, event times and availability
+- the Upcoming Events page and event fetching
+- Microsoft sign-in with MSAL, on the frontend and its backend integration
+- the Azure deployment fixes (production build configuration, redirect URIs, API URLs)
+
+When the course ended, the core feature, finding a time everyone can make, was unfinished. **I finished it afterwards in this fork:**
+
+- **Scheduling:** the availability painter (Optimal / Could work, mouse and touch), the group heatmap with who-is-free tooltips, best-time ranking and confirming a time. Slot handling is timezone-aware. See [`docs/availability-design.md`](docs/availability-design.md).
+- **Security:** replaced user ids sent by the browser with signed, httpOnly session cookies; Microsoft ID tokens are verified on the server; API responses show people by name only; unused endpoints were removed.
+- **Try the demo:** each visitor gets a private sandbox with five pre-filled teammates, deleted after 24 hours by MongoDB TTL indexes, with an hourly cap on new guests.
+- **Invite links and guests:** share an event by link; invitees answer with a Microsoft account or as a named guest, and return to the event after signing in.
+- **Hosting:** moved from Azure to Vercel (Angular on the CDN, Express as one serverless function) and MongoDB Atlas, all on free tiers.
+- **Tests:** 161 backend tests with Jest and Supertest, covering scheduling logic, sessions, token verification and the API routes.
+
+**What I would do next:**
+
+- keyboard support for painting availability (it currently needs a mouse or touch)
+- live updates, so the heatmap refreshes when someone else answers
+- calendar export (`.ics`) once a time is confirmed
 
 ## License
 

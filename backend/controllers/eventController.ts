@@ -1,10 +1,12 @@
 import { Request, Response } from "express";
 import Event from "../models/event";
+import { getCurrentUserId } from "../middleware/currentUser";
+import { isObjectIdString, validateSchedulingInput } from "../Services/availabilityService";
 
 // GET all Events
 export const getAllEvents = async (req: Request, res: Response) => {
   try {
-    const userId = req.query.userId as string | undefined;
+    const userId = getCurrentUserId(req);
     const filter = userId ? { $or: [{ participantsid: userId }, { organizerid: userId }] } : {};
     const Events = await Event.find(filter) // where user Id matches
       .populate("eventtimeid")
@@ -16,11 +18,10 @@ export const getAllEvents = async (req: Request, res: Response) => {
   }
 };
 
-// GET Event by ID
+// GET Event by ID (the response includes the scheduling fields when present)
 export const getEventById = async (req: Request, res: Response) => {
   try {
-    const userId = req.query.userId as string | undefined;
-    const Events = await Event.findById(req.params.id) // where user Id matches
+    const Events = await Event.findById(req.params.id)
       .populate("eventtimeid")
       .populate("organizerid")
       .populate("participantsid");
@@ -32,11 +33,37 @@ export const getEventById = async (req: Request, res: Response) => {
 };
 
 // POST create Event
+//
+// Body: name, description?, location?, eventLink?, participantsid?, plus the
+// scheduling fields dates, dayStartMinutes, dayEndMinutes, slotMinutes?,
+// timezone. The organizer is the current user; an explicit `organizerid` in
+// the body is still accepted as a fallback. New events always start as
+// "proposed" with no eventtimeid: the time is set by POST /:id/confirm.
 export const createEvent = async (req: Request, res: Response) => {
   try {
-    console.log("Incoming event body:", req.body); 
-    const { name, eventLink, eventtimeid, status, organizerid, participantsid } = req.body;
-    const Events = new Event({ name, eventLink, eventtimeid, status, organizerid, participantsid });
+    const body = req.body ?? {};
+    const { name, eventLink, description, location, participantsid } = body;
+    const organizerid = getCurrentUserId(req) ?? body.organizerid;
+
+    if (typeof name !== "string" || name.trim() === "") {
+      return res.status(400).json({ message: "name is required" });
+    }
+    if (!isObjectIdString(organizerid)) {
+      return res.status(400).json({ message: "A valid userId (the organizer) is required" });
+    }
+    const scheduling = validateSchedulingInput(body);
+    if (!scheduling.ok) return res.status(400).json({ message: scheduling.message });
+
+    const Events = new Event({
+      name: name.trim(),
+      eventLink,
+      description,
+      location,
+      status: "proposed",
+      organizerid,
+      participantsid,
+      ...scheduling.value,
+    });
     await Events.save();
     res.status(201).json(Events);
   } catch (err:any) {

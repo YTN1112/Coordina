@@ -46,27 +46,42 @@
               <div class="avatar">{{ initial(org.name) }}</div>
               <div class="info">
                 <strong>{{ org.name }}</strong>
-                <span class="email">{{ org.userEmail }}</span>
+                @if (org.isGuest) { <span class="email">Guest</span> }
               </div>
             </div>
+          } @else {
+            <div class="no-participants">No longer available.</div>
           }
         </div>
         <div>
           <h4>Participants</h4>
-          @if (!e.participantsid.length) {
-            <div class="no-participants">No participants yet.</div>
+          @if (!participants().length) {
+            <div class="no-participants">No one yet. Share the invite link below.</div>
           }
-          @for (p of e.participantsid; track $index) {
+          @for (p of participants(); track p._id) {
             <div class="person">
               <div class="avatar participant">{{ initial(p.name) }}</div>
               <div class="info">
                 <strong>{{ p.name }}</strong>
-                <span class="email">{{ p.userEmail }}</span>
+                @if (p.isGuest) { <span class="email">Guest</span> }
               </div>
             </div>
           }
         </div>
       </div>
+
+      @if (schedule() && !isScheduled()) {
+        <div class="share">
+          <label class="share__label" for="invite-link">Invite people: send them this link</label>
+          <div class="share__row">
+            <input #linkField id="invite-link" class="form-control" type="text" readonly [value]="inviteLink()" (focus)="linkField.select()" />
+            <button type="button" class="btn btn-outline-primary" (click)="copyInviteLink(linkField)">
+              {{ linkCopied() ? '✓ Copied' : 'Copy link' }}
+            </button>
+          </div>
+          <p class="share__hint">Anyone with the link can add their availability, with a Microsoft account or as a guest.</p>
+        </div>
+      }
     </section>
 
     <!-- Scheduling -->

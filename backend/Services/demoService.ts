@@ -32,6 +32,27 @@ export const DEMO_PERSONAS: readonly DemoPersona[] = [
 /** Demo personas use the reserved `.invalid` domain so they can never be real addresses. */
 export const personaEmail = (key: string) => `${key}@demo.coordina.invalid`;
 
+export const GUEST_NAME_MAX = 40;
+
+/**
+ * The display name for a new guest. Someone opening an invite link can type
+ * their name so the organizer sees who answered; otherwise "Guest AB12".
+ * Control characters are removed and whitespace collapsed; the name is only
+ * ever rendered as text, so nothing else needs escaping.
+ */
+export function guestDisplayName(requested: unknown, fallbackId: string): string {
+  if (typeof requested === "string") {
+    const clean = requested
+      .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, GUEST_NAME_MAX)
+      .trim();
+    if (clean) return clean;
+  }
+  return `Guest ${fallbackId.slice(0, 4).toUpperCase()}`;
+}
+
 interface Rule {
   persona: string;
   level: "optimal" | "couldWork";

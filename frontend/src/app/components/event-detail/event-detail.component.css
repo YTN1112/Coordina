@@ -207,3 +207,38 @@
   background-color: var(--c-primary-dark);
   transform: translateY(-2px);
 }
+
+/* Invite link */
+.share {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.share__label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+
+.share__row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.share__row .form-control {
+  flex: 1;
+  min-width: 0;
+  background: #f9fafb;
+}
+
+.share__row .btn {
+  white-space: nowrap;
+  min-width: 110px;
+}
+
+.share__hint {
+  color: #6b7280;
+  font-size: 0.875rem;
+  margin: 0.4rem 0 0;
+}

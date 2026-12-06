@@ -3,6 +3,10 @@ import Event from "../models/event";
 import { getCurrentUserId, guestExpiry } from "../middleware/currentUser";
 import { isObjectIdString, validateSchedulingInput } from "../Services/availabilityService";
 
+// Anyone with an event's link can open it, so people on it are shown by name
+// only: never their email address or Microsoft account id.
+export const PUBLIC_USER_FIELDS = "name isGuest";
+
 // GET all Events the current user organizes or takes part in
 export const getAllEvents = async (req: Request, res: Response) => {
   try {
@@ -11,8 +15,8 @@ export const getAllEvents = async (req: Request, res: Response) => {
     const filter = { $or: [{ participantsid: userId }, { organizerid: userId }] };
     const Events = await Event.find(filter)
       .populate("eventtimeid")
-      .populate("organizerid")
-      .populate("participantsid");
+      .populate("organizerid", PUBLIC_USER_FIELDS)
+      .populate("participantsid", PUBLIC_USER_FIELDS);
     res.json(Events);
   } catch (err:any) {
     res.status(500).json({ message: err.message });
@@ -24,8 +28,8 @@ export const getEventById = async (req: Request, res: Response) => {
   try {
     const Events = await Event.findById(req.params.id)
       .populate("eventtimeid")
-      .populate("organizerid")
-      .populate("participantsid");
+      .populate("organizerid", PUBLIC_USER_FIELDS)
+      .populate("participantsid", PUBLIC_USER_FIELDS);
     if (!Events) return res.status(404).json({ message: "Event not found" });
     res.json(Events);
   } catch (err:any) {

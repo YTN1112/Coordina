@@ -64,6 +64,17 @@ export class EventDetailComponent implements OnInit {
     return !!uid && this.event()?.organizerid?._id === uid;
   });
   readonly isScheduled = computed(() => !!this.event()?.eventtimeid);
+  /** Participants that still exist (a guest's account is deleted after 24 hours). */
+  readonly participants = computed(() => (this.event()?.participantsid ?? []).filter((p) => !!p));
+
+  // ----- Sharing -----
+  /** The address to send people so they can add their availability. */
+  readonly inviteLink = computed(() => {
+    const id = this.event()?._id;
+    return id ? `${window.location.origin}/event/${id}` : '';
+  });
+  readonly linkCopied = signal(false);
+  private copiedTimer: ReturnType<typeof setTimeout> | undefined;
   readonly confirmedTime = computed(() => {
     const e = this.event();
     const t = e?.eventtimeid;
@@ -300,6 +311,19 @@ export class EventDetailComponent implements OnInit {
         this.confirming.set(false);
       },
     });
+  }
+
+  /** Copies the invite link; if the clipboard is unavailable, selects it for a manual copy. */
+  async copyInviteLink(field: HTMLInputElement): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.inviteLink());
+      this.linkCopied.set(true);
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(() => this.linkCopied.set(false), 2500);
+    } catch {
+      field.focus();
+      field.select();
+    }
   }
 
   onBeforeUnload(event: BeforeUnloadEvent): void {

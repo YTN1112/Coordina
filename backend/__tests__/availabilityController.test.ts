@@ -386,7 +386,12 @@ describe('Availability Controller', () => {
       expect(doc.eventtimeid).toBe('et1');
       expect(doc.status).toBe('scheduled');
       expect(doc.save).toHaveBeenCalledTimes(1);
-      expect(doc.populate).toHaveBeenCalledWith(['eventtimeid', 'organizerid', 'participantsid']);
+      // People are populated with public fields only, never email or Microsoft id.
+      expect(doc.populate).toHaveBeenCalledWith([
+        { path: 'eventtimeid' },
+        { path: 'organizerid', select: 'name isGuest' },
+        { path: 'participantsid', select: 'name isGuest' },
+      ]);
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith(doc);
     });

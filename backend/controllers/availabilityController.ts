@@ -11,8 +11,13 @@ import {
   validateAvailabilityInput,
   SchedulingFields,
 } from "../Services/availabilityService";
+import { PUBLIC_USER_FIELDS } from "./eventController";
 
-const POPULATE_EVENT = ["eventtimeid", "organizerid", "participantsid"];
+const POPULATE_EVENT = [
+  { path: "eventtimeid" },
+  { path: "organizerid", select: PUBLIC_USER_FIELDS },
+  { path: "participantsid", select: PUBLIC_USER_FIELDS },
+];
 
 /** Map known Mongoose client errors to 400, everything else to 500. */
 function sendError(res: Response, err: any) {

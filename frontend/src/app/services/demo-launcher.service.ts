@@ -2,8 +2,12 @@ import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { apiErrorMessage } from './api-error';
+import { takeReturnTo } from './return-to';
 
-/** "Try the demo": creates a guest sandbox and opens its pre-filled event. */
+/**
+ * "Try the demo" / "Continue as guest": creates a guest session and opens
+ * either the page the visitor was invited to or, if none, their demo event.
+ */
 @Injectable({ providedIn: 'root' })
 export class DemoLauncher {
   private readonly auth = inject(AuthService);
@@ -12,14 +16,16 @@ export class DemoLauncher {
   readonly starting = signal(false);
   readonly error = signal<string | null>(null);
 
-  start(): void {
+  start(name?: string): void {
     if (this.starting()) return;
     this.starting.set(true);
     this.error.set(null);
-    this.auth.startDemo().subscribe({
+    this.auth.startDemo(name).subscribe({
       next: (eventId) => {
         this.starting.set(false);
-        this.router.navigate(['/event', eventId]);
+        const returnTo = takeReturnTo();
+        if (returnTo) this.router.navigateByUrl(returnTo);
+        else this.router.navigate(['/event', eventId]);
       },
       error: (err) => {
         this.starting.set(false);

@@ -17,6 +17,7 @@ import {
   DEMO_PERSONAS,
   demoAvailability,
   demoSchedule,
+  guestDisplayName,
   personaEmail,
 } from "../Services/demoService";
 
@@ -113,8 +114,9 @@ async function demoPersonas() {
   );
 }
 
-// POST /api/auth/demo  Body: { timezone? }
+// POST /api/auth/demo  Body: { timezone?, name? }
 // Creates a guest user with their own pre-filled demo events and signs them in.
+// `name` is used by people who open an invite link and answer as a guest.
 // Everything created here expires (and is deleted by MongoDB) after 24 hours.
 export const startDemo = async (req: Request, res: Response) => {
   try {
@@ -134,7 +136,7 @@ export const startDemo = async (req: Request, res: Response) => {
     const personas = await demoPersonas();
     const id = crypto.randomBytes(5).toString("hex");
     const guest = await User.create({
-      name: `Guest ${id.slice(0, 4).toUpperCase()}`,
+      name: guestDisplayName(req.body?.name, id),
       userEmail: `guest-${id}@demo.coordina.invalid`,
       userName: `guest-${id}`,
       isGuest: true,

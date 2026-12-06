@@ -2,6 +2,7 @@ import {
   DEMO_PERSONAS,
   demoAvailability,
   demoSchedule,
+  guestDisplayName,
   nextWeekdays,
   todayInTimezone,
 } from '../Services/demoService';
@@ -64,5 +65,22 @@ describe('demo availability', () => {
       { userId: 'guest', optimal: [`${day3}T11:00`], couldWork: [] },
     ];
     expect(computeSummary(slots, responses).best).toEqual([`${day3}T11:00`]);
+  });
+});
+
+describe('guestDisplayName', () => {
+  it('uses a trimmed, single-spaced name when one is given', () => {
+    expect(guestDisplayName('  Ana   Ruiz ', 'abcdef1234')).toBe('Ana Ruiz');
+  });
+
+  it('removes control characters and caps the length at 40', () => {
+    expect(guestDisplayName('Bo' + String.fromCharCode(0) + 'b' + String.fromCharCode(10), 'abcdef1234')).toBe('Bob');
+    expect(guestDisplayName('x'.repeat(100), 'abcdef1234')).toHaveLength(40);
+  });
+
+  it('falls back to "Guest XXXX" for a missing, blank or non-string name', () => {
+    for (const name of [undefined, '', '   ', 42, { first: 'A' }]) {
+      expect(guestDisplayName(name, 'abcdef1234')).toBe('Guest ABCD');
+    }
   });
 });

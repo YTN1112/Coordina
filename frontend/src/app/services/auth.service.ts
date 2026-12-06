@@ -76,11 +76,16 @@ export class AuthService {
     return this.ensureSession();
   }
 
-  /** Starts a demo sandbox; resolves with the id of the guest's demo event. */
-  startDemo(): Observable<string> {
+  /**
+   * Starts a guest session with its own demo sandbox; resolves with the id of
+   * the guest's demo event. `name` is shown to others (e.g. when answering an
+   * invite); without it the server picks "Guest XXXX".
+   */
+  startDemo(name?: string): Observable<string> {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const body = name?.trim() ? { timezone, name: name.trim() } : { timezone };
     return this.http
-      .post<{ user: SessionUser; eventId: string }>(`${this.api}/demo`, { timezone })
+      .post<{ user: SessionUser; eventId: string }>(`${this.api}/demo`, body)
       .pipe(
         tap(({ user }) => {
           this.user.set(user);
